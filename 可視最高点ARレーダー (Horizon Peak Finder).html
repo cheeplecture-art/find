@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>可視最高点ARレーダー | Horizon Peak Finder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #06090f;
+      color: #f1f5f9;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* カスタムレンジスライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      margin-top: -8px;
+    }
+    /* スキャンライン微細エフェクト */
+    .hud-grid-bg {
+      background-image: 
+        linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between h-[100dvh] w-full bg-[#06090f] text-slate-100 overflow-hidden">
+
+  <!-- ==================== 1. 上部 HUD ==================== -->
+  <header id="topHud" class="shrink-0 z-20 bg-slate-950/90 border-b border-slate-800/90 px-3 py-2 backdrop-blur-md">
+    <div class="flex items-center justify-between gap-2">
+      <!-- 左: 現在のヨー角 & センサー状態 -->
+      <div class="flex items-center gap-2">
+        <div class="bg-slate-900 border border-sky-500/40 rounded-lg px-2.5 py-1 flex items-baseline gap-1.5 shadow-inner">
+          <span class="text-[10px] text-sky-400 font-semibold tracking-wider">YAW</span>
+          <span id="hudYawDeg" class="font-mono-num text-lg font-bold text-white leading-none">000°</span>
+          <span id="hudYawDir" class="font-mono-num text-xs font-bold text-sky-300">N</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            高さ基準: 仰角 0°固定
+          </span>
+          <span id="hudSensorSource" class="text-[10px] text-slate-400 mt-0.5 pl-1 truncate max-w-[140px]">
+            ソース: 手動/待機中
+          </span>
+        </div>
+      </div>
+
+      <!-- 右: 観測者標高 & FOVモード -->
+      <div class="text-right">
+        <div class="text-[10px] text-slate-400">観測点標高 (+1.5m)</div>
+        <div id="hudObsElev" class="font-mono-num text-xs font-semibold text-slate-200">-- m</div>
+      </div>
+    </div>
+
+    <!-- 可視最高点サマリーバー -->
+    <div id="peakSummaryBar" class="mt-1.5 bg-gradient-to-r from-amber-950/60 via-slate-900/95 to-slate-900/90 border border-amber-500/40 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="shrink-0 w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+        <div class="truncate">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">視野内 可視最高点</span>
+            <span id="hudPeakScopeBadge" class="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30">FOV 60°内</span>
+          </div>
+          <div id="hudPeakName" class="text-xs font-bold text-white truncate">探索中...</div>
+        </div>
+      </div>
+      <div class="shrink-0 flex items-center gap-2.5 text-right font-mono-num">
+        <div>
+          <div class="text-[9px] text-slate-400">到達標高</div>
+          <div id="hudPeakAlt" class="text-xs font-bold text-slate-100">--m</div>
+        </div>
+        <div>
+          <div class="text-[9px] text-slate-400">相対高さ</div>
+          <div id="hudPeakRelH" class="text-xs font-bold text-emerald-400">+--m</div>
+        </div>
+        <div class="bg-amber-500/20 border border-amber-400/50 rounded px-1.5 py-0.5">
+          <div class="text-[9px] text-amber-300 leading-none">最大仰角θ</div>
+          <div id="hudPeakTheta" class="text-sm font-bold text-amber-300 leading-tight">--°</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 2. 上段ビュー: カメラ映像 + 仰角0°固定ARオーバーレイ ==================== -->
+  <section id="cameraSection" class="relative w-full flex-[1.12] min-h-[210px] bg-slate-950 overflow-hidden border-b border-slate-800">
+    <!-- 背面カメラビデオ要素 -->
+    <video id="cameraVideo" class="absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-500" playsinline autoplay muted></video>
+    
+    <!-- カメラ映像 + 疑似スカイライン + ARグラフィック描画Canvas -->
+    <canvas id="arOverlayCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+    <!-- カメラ状態バッジ（左上） -->
+    <div class="absolute top-2 left-2.5 z-10 flex items-center gap-1.5 pointer-events-none">
+      <span id="camStatusBadge" class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-950/75 text-slate-300 border border-slate-700/70 backdrop-blur-sm">
+        📷 カメラ待機中（疑似スカイライン表示）
+      </span>
+    </div>
+
+    <!-- 全周最高点クイック情報（右上） -->
+    <button id="btnFocusGlobalPeak" type="button" class="absolute top-2 right-2.5 z-10 px-2 py-1 rounded-md text-[10px] font-medium bg-slate-950/80 hover:bg-slate-900 active:scale-95 text-sky-300 border border-sky-500/40 backdrop-blur-sm transition flex items-center gap-1">
+      <span>全周最高:</span>
+      <span id="globalPeakQuick" class="font-mono-num font-bold text-amber-300">--°</span>
+      <span class="text-[9px] text-slate-400">↗向く</span>
+    </button>
+  </section>
+
+  <!-- ==================== 3. 下段ビュー: ヨー角上向き前方レーダー/マップ ==================== -->
+  <section id="radarSection" class="relative w-full flex-[0.95] min-h-[185px] bg-[#070b14] hud-grid-bg overflow-hidden border-b border-slate-800">
+    <canvas id="radarCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+
+    <!-- レーダー凡例（左上） -->
+    <div class="absolute top-2 left-2.5 z-10 pointer-events-none bg-slate-950/75 border border-slate-800/80 rounded-lg px-2 py-1 backdrop-blur-sm">
+      <div class="text-[10px] font-bold text-slate-300 mb-0.5">前方レーダー (上方向 = 現在のヨー角 δ=0°)</div>
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[9px] text-slate-400">
+        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>可視最高点</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400"></span>可視候補</span>
+        <span class="inline-flex items-center gap-1"><span class="text-slate-500 font-bold">×</span>遮蔽(手前より低)</span>
+      </div>
+    </div>
+
+    <!-- 地点タップ時の詳細ポップアップ -->
+    <div id="pointDetailModal" class="hidden absolute bottom-2 left-2.5 right-2.5 z-20 bg-slate-900/95 border border-sky-500/50 rounded-xl p-2.5 shadow-2xl backdrop-blur-md">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span id="detailStatusBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">可視</span>
+            <h3 id="detailName" class="text-xs font-bold text-white">地点名</h3>
+          </div>
+          <p id="detailMeta" class="font-mono-num text-[11px] text-slate-300 mt-1">
+            方位: 000° / 距離: 0m / 仰角θ: 0.0°
+          </p>
+          <p id="detailElev" class="font-mono-num text-[10px] text-slate-400 mt-0.5">
+            地盤: 0m + 建物: 0m = 到達: 0m (相対 +0m)
+          </p>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btnTurnToDetail" type="button" class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-[10px] font-bold text-white">
+            この方位へ向く
+          </button>
+          <button id="btnCloseDetail" type="button" class="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white text-xs">
+            ✕
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. 下部操作バー ==================== -->
+  <footer id="controlBar" class="shrink-0 z-20 bg-slate-950 px-3 py-2.5 border-t border-slate-800/90 space-y-2">
+    <!-- 上段コントロール: 開始ボタン・データソース切替・再計算 -->
+    <div class="flex items-center gap-1.5">
+      <button id="btnStartSensors" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-95 text-white font-bold text-xs shadow-lg shadow-sky-500/25 flex items-center gap-1.5 transition">
+        <span id="startBtnIcon">▶</span>
+        <span id="startBtnText">開始</span>
+      </button>
+
+      <!-- 標高データソース切替 -->
+      <div class="flex-1 min-w-0">
+        <select id="dataSourceSelect" aria-label="標高データソース" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-[11px] font-medium rounded-xl px-2.5 py-2 focus:outline-none focus:border-sky-500 truncate">
+          <option value="demo">データ: デモ地形＋建物モデル</option>
+          <option value="open-meteo">データ: Open-Meteo Elevation API</option>
+        </select>
+      </div>
+
+      <!-- 再計算ボタン -->
+      <button id="btnRecalc" type="button" class="shrink-0 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1 transition">
+        <span id="recalcIcon">↻</span>
+        <span>再計算</span>
+      </button>
+    </div>
+
+    <!-- 下段コントロール: 手動ヨー角スライダー & センサー追従ロック -->
+    <div class="flex items-center gap-2.5 bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1.5">
+      <button id="btnToggleSensorLock" type="button" class="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 transition">
+        手動操作中
+      </button>
+      <div class="flex-1 flex items-center gap-2">
+        <span class="font-mono-num text-[10px] text-slate-400">0°</span>
+        <input id="yawSlider" type="range" min="0" max="359" step="1" value="35" class="w-full" />
+        <span class="font-mono-num text-[10px] text-slate-400">359°</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ステータス通知トースト（alert()の代替） -->
+  <div id="toastBanner" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900/95 border border-sky-500/50 text-sky-100 text-xs font-medium px-3.5 py-2 rounded-full shadow-xl backdrop-blur-md max-w-[90vw] text-center">
+    メッセージ
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 可視最高点ARレーダー (Horizon Peak Finder)
+     * 
+     * 設計ポイント:
+     * 1. ヨー角算出 (ジンバルロック回避):
+     *    - iOS: webkitCompassHeading を優先使用
+     *    - 標準 DeviceOrientation: alpha, beta, gamma から固有 Z-X'-Y'' 回転行列を構築し、
+     *      端末ローカル背面カメラ視線ベクトル (0, 0, -1) を世界座標系 (East, North, Up) へ変換。
+     *      水平面投影の atan2(vx, vy) により、beta ≒ 90° (縦持ち水平構え) でもヨー角が暴れない。
+     *    - 最短角度差を用いた指数移動平均ローパスフィルタで平滑化。
+     * 2. 仰角0°固定投影:
+     *    - 端末のピッチ角（上下の傾き）は一切画面Y座標に反映せず、画面中央Yを常に仰角0°基準とする。
+     * 3. 遮蔽判定 (Occlusion Culling):
+     *    - 360°を方位レイ分割し、各レイ上で近距離から遠距離へ走査。
+     *    - 累積最大仰角 θ_max_ray 以下の遠方候補は「遮蔽 (occluded)」と判定して除外。
+     *    - 非遮蔽（可視）候補のうち、カメラ視野角(FOV)内で最大の仰角θを持つ点を強調表示。
+     * ============================================================================
+     */
+
+    // --- アプリケーション状態管理 ---
+    const AppState = {
+      // 観測者位置・高さ
+      lat: 35.0116,          // デフォルト: 愛知県東浦町付近の丘陵・都市モデル座標
+      lon: 136.9685,
+      hasRealGps: false,
+      observerGroundElev: 28.0, // 地盤標高 (m)
+      cameraHeightOffset: 1.5,  // カメラ地上高 (m)
+      get observerTotalElev() {
+        return this.observerGroundElev + this.cameraHeightOffset;
+      },
+
+      // ヨー角 (真北 = 0°, 時計回り 0..359.9)
+      yawDeg: 35.0,
+      targetYawDeg: 35.0,
+      useSensorYaw: false,
+      sensorActive: false,
+      sensorTypeLabel: '手動/待機中',
+      smoothingAlpha: 0.16, // ローパスフィルタ係数 (小さいほど滑らか)
+
+      // カメラ状態
+      cameraActive: false,
+      fovHorizontalDeg: 62, // スマホ背面カメラ標準水平FOV (約60°)
+      fovVerticalDeg: 46,   // 縦画面での上下表示仰角レンジ (-15° 〜 +31° 付近)
+
+      // 地形・候補点データ
+      dataSource: 'demo',   // 'demo' | 'open-meteo'
+      isLoadingData: false,
+      maxRangeMeters: 3000, // レーダー最大半径 (3km)
+      rayStepDeg: 3,        // 3°刻み = 120方位レイ
+      rays: [],             // 方位レイごとのサンプル配列
+      allCandidates: [],    // 全候補点リスト
+      visibleCandidates: [],// 非遮蔽の可視候補リスト
+      fovBestPeak: null,    // 現在視野角(FOV)内の可視最高点
+      globalBestPeak: null, // 360°全周囲の可視最高点
+      selectedPoint: null,  // レーダーでタップ選択された点
+
+      // レーダー描画ジオメトリキャッシュ（タップ判定用）
+      radarHitTargets: [],
+      animTime: 0
+    };
+
+    // --- DOM要素参照 ---
+    const DOM = {
+      hudYawDeg: document.getElementById('hudYawDeg'),
+      hudYawDir: document.getElementById('hudYawDir'),
+      hudSensorSource: document.getElementById('hudSensorSource'),
+      hudObsElev: document.getElementById('hudObsElev'),
+      hudPeakScopeBadge: document.getElementById('hudPeakScopeBadge'),
+      hudPeakName: document.getElementById('hudPeakName'),
+      hudPeakAlt: document.getElementById('hudPeakAlt'),
+      hudPeakRelH: document.getElementById('hudPeakRelH'),
+      hudPeakTheta: document.getElementById('hudPeakTheta'),
+      globalPeakQuick: document.getElementById('globalPeakQuick'),
+      btnFocusGlobalPeak: document.getElementById('btnFocusGlobalPeak'),
+
+      cameraVideo: document.getElementById('cameraVideo'),
+      arCanvas: document.getElementById('arOverlayCanvas'),
+      camStatusBadge: document.getElementById('camStatusBadge'),
+
+      radarCanvas: document.getElementById('radarCanvas'),
+      pointDetailModal: document.getElementById('pointDetailModal'),
+      detailStatusBadge: document.getElementById('detailStatusBadge'),
+      detailName: document.getElementById('detailName'),
+      detailMeta: document.getElementById('detailMeta'),
+      detailElev: document.getElementById('detailElev'),
+      btnTurnToDetail: document.getElementById('btnTurnToDetail'),
+      btnCloseDetail: document.getElementById('btnCloseDetail'),
+
+      btnStartSensors: document.getElementById('btnStartSensors'),
+      startBtnIcon: document.getElementById('startBtnIcon'),
+      startBtnText: document.getElementById('startBtnText'),
+      dataSourceSelect: document.getElementById('dataSourceSelect'),
+      btnRecalc: document.getElementById('btnRecalc'),
+      recalcIcon: document.getElementById('recalcIcon'),
+      btnToggleSensorLock: document.getElementById('btnToggleSensorLock'),
+      yawSlider: document.getElementById('yawSlider'),
+      toastBanner: document.getElementById('toastBanner')
+    };
+
+    // --- ユーティリティ関数 ---
+    function normalizeAngle360(deg) {
+      return ((deg % 360) + 360) % 360;
+    }
+
+    // 最短角度差 (-180 〜 +180)
+    function shortestAngleDiff(target, current) {
+      return ((target - current + 540) % 360) - 180;
+    }
+
+    function degToRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function radToDeg(rad) {
+      return (rad * 180) / Math.PI;
+    }
+
+    function getCardinalDirection(deg) {
+      const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+      const idx = Math.round(normalizeAngle360(deg) / 22.5) % 16;
+      return dirs[idx];
+    }
+
+    let toastTimer = null;
+    function showToast(msg, duration = 2600) {
+      DOM.toastBanner.textContent = msg;
+      DOM.toastBanner.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        DOM.toastBanner.style.opacity = '0';
+      }, duration);
+    }
+
+    /**
+     * ============================================================================
+     * 1. センサー・ヨー角計算ロジック（縦持ち・仰角0°付近でのジンバルロック回避）
+     * ============================================================================
+     * DeviceOrientation の alpha(Z), beta(X'), gamma(Y'') から
+     * 端末座標系 -> 世界座標系 (East=X, North=Y, Up=Z) の回転行列 R を構築し、
+     * 背面カメラが向いているローカルベクトル v_cam = [0, 0, -1] を世界座標へ射影する。
+     */
+    function computeCameraHeadingFromEuler(alphaDeg, betaDeg, gammaDeg) {
+      const _z = degToRad(alphaDeg || 0); // alpha: Z軸回り (0〜360)
+      const _x = degToRad(betaDeg || 0);  // beta: X軸回り (-180〜180, 縦持ち垂直で≒90°)
+      const _y = degToRad(gammaDeg || 0); // gamma: Y軸回り (-90〜90)
+
+      const cX = Math.cos(_x);
+      const cY = Math.cos(_y);
+      const cZ = Math.cos(_z);
+      const sX = Math.sin(_x);
+      const sY = Math.sin(_y);
+      const sZ = Math.sin(_z);
+
+      // Z-X'-Y'' 固有オイラー角回転行列において、
+      // 背面カメラ視線ベクトル v_local = (0, 0, -1) を掛けた第3列の符号反転 (-R13, -R23, -R33)
+      // R13 = cZ * sY + sZ * sX * cY
+      // R23 = sZ * sY - cZ * sX * cY
+      const vx = -(cZ * sY + sZ * sX * cY); // East成分
+      const vy = -(sZ * sY - cZ * sX * cY); // North成分
+
+      // 水平面上の投影長が極端に小さい場合（真上/真下を向いている時）はnullを返して直前値を維持
+      const horizLen = Math.hypot(vx, vy);
+      if (horizLen < 0.08) {
+        return null;
+      }
+
+      // 北(vy)を0°、東(vx)を90°とする方位角
+      let heading = radToDeg(Math.atan2(vx, vy));
+      return normalizeAngle360(heading);
+    }
+
+    function handleDeviceOrientation(event) {
+      let rawHeading = null;
+      let sourceLabel = '';
+
+      // 1) iOS Safari / WebKit の磁気コンパス方位を最優先
+      if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
+        rawHeading = normalizeAngle360(event.webkitCompassHeading);
+        sourceLabel = 'iOS Compass';
+      } 
+      // 2) Android Chrome 等の絶対方位 (deviceorientationabsolute) または標準 Euler角
+      else if (event.alpha !== null && event.beta !== null && event.gamma !== null) {
+        rawHeading = computeCameraHeadingFromEuler(event.alpha, event.beta, event.gamma);
+        sourceLabel = event.absolute ? '3D姿勢行列(Abs)' : '3D姿勢行列(Rel)';
+      }
+
+      if (rawHeading !== null) {
+        AppState.sensorActive = true;
+        AppState.sensorTypeLabel = sourceLabel;
+        if (AppState.useSensorYaw) {
+          AppState.targetYawDeg = rawHeading;
+        }
+      }
+    }
+
+    // --- カメラ・GPS・センサー一括開始 ---
+    async function startAllSensorsAndCamera() {
+      DOM.startBtnText.textContent = '起動中...';
+      let messages = [];
+
+      // 1. 背面カメラ起動
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          });
+          DOM.cameraVideo.srcObject = stream;
+          await DOM.cameraVideo.play();
+          DOM.cameraVideo.classList.remove('opacity-0');
+          AppState.cameraActive = true;
+          DOM.camStatusBadge.textContent = '📷 背面カメラ稼働中 (仰角0°水平固定)';
+          DOM.camStatusBadge.classList.replace('text-slate-300', 'text-emerald-300');
+          messages.push('カメラON');
+        }
+      } catch (err) {
+        AppState.cameraActive = false;
+        DOM.camStatusBadge.textContent = '🏔️ 疑似スカイラインモード (カメラ未接続)';
+        messages.push('カメラ代替表示');
+      }
+
+      // 2. DeviceOrientation 許可要求 (iOS 13+ 対応)
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const permState = await DeviceOrientationEvent.requestPermission();
+          if (permState === 'granted') {
+            window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+            AppState.useSensorYaw = true;
+            messages.push('方位センサーON');
+          } else {
+            messages.push('方位許可拒否(手動可)');
+          }
+        } else if (typeof window !== 'undefined') {
+          // Android / PC等
+          window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+          AppState.useSensorYaw = true;
+          messages.push('方位リスナー登録');
+        }
+      } catch (err) {
+        messages.push('方位センサー手動モード');
+      }
+
+      // 3. GPS現在地取得
+      if ('geolocation' in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            AppState.lat = pos.coords.latitude;
+            AppState.lon = pos.coords.longitude;
+            AppState.hasRealGps = true;
+            showToast(`現在地取得完了 (${AppState.lat.toFixed(4)}, ${AppState.lon.toFixed(4)})`);
+            await buildTerrainAndAnalyze();
+          },
+          () => {
+            showToast('GPS未取得のため基準座標で計算します');
+          },
+          { enableHighAccuracy: true, timeout: 5000 }
+        );
+      }
+
+      updateSensorLockUI();
+      DOM.startBtnIcon.textContent = '●';
+      DOM.startBtnText.textContent = '稼働中';
+      showToast(messages.join(' / '));
+    }
+
+    function updateSensorLockUI() {
+      if (AppState.useSensorYaw) {
+        DOM.btnToggleSensorLock.textContent = '🧭 センサー連動';
+        DOM.btnToggleSensorLock.className = 'shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/50 transition';
+      } else {
+        DOM.btnToggleSensorLock.textContent = '🎚️ 手動スライダー';
+        DOM.btnToggleSensorLock.className = 'shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 transition';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 2. 地形・建物モデル生成 & 遮蔽判定・可視最高点特定アルゴリズム
+     * ============================================================================
+     */
+
+    // ランドマーク建物・山岳ピーク定義（デモ＆Open-Meteo重畳用）
+    function getLandmarkFeatures() {
+      return [
+        // 手前にある中層ビル（奥の山の視線を遮るテストケースにもなる）
+        { name: '駅前シティタワー', azimuth: 32, dist: 380, buildingH: 68, isBuilding: true },
+        { name: '中央オフィス棟', azimuth: 38, dist: 520, buildingH: 54, isBuilding: true },
+        { name: 'ベイサイド展望ビル', azimuth: 115, dist: 650, buildingH: 85, isBuilding: true },
+        { name: '南区通信鉄塔', azimuth: 168, dist: 920, buildingH: 112, isBuilding: true },
+        { name: '西口レジデンス', azimuth: 245, dist: 410, buildingH: 48, isBuilding: true },
+        { name: '北東ロジスティクス棟', azimuth: 56, dist: 780, buildingH: 36, isBuilding: true },
+        { name: '県立総合病院', azimuth: 312, dist: 590, buildingH: 44, isBuilding: true },
+        { name: '市役所本庁舎', azimuth: 198, dist: 480, buildingH: 52, isBuilding: true },
+        // 自然の峰・丘陵ピーク
+        { name: '大平山 展望峰', azimuth: 28, dist: 2350, buildingH: 12, isBuilding: false, extraElev: 185 },
+        { name: '鷹ノ巣岳 主峰', azimuth: 74, dist: 2750, buildingH: 8, isBuilding: false, extraElev: 245 },
+        { name: '御嶽見晴らし丘', azimuth: 142, dist: 2100, buildingH: 15, isBuilding: false, extraElev: 140 },
+        { name: '西山レーダー峰', azimuth: 278, dist: 2600, buildingH: 22, isBuilding: false, extraElev: 215 },
+        { name: '北嶺スカイライン頂', azimuth: 344, dist: 2850, buildingH: 10, isBuilding: false, extraElev: 260 },
+        // 手前ビルの陰に隠れる低山（遮蔽判定の確認用）
+        { name: '裏手・小倉丘陵', azimuth: 33, dist: 1450, buildingH: 0, isBuilding: false, extraElev: 75 }
+      ];
+    }
+
+    // プロシージャル地形高さ関数（リアルな起伏と尾根を生成）
+    function sampleProceduralGround(azimuthDeg, distMeters, baseElev = 28) {
+      const azRad = degToRad(azimuthDeg);
+      const nx = Math.sin(azRad) * (distMeters / 1000);
+      const ny = Math.cos(azRad) * (distMeters / 1000);
+
+      // 遠方ほど山並みが高くなる傾向 + 複数の尾根ノイズ
+      const ridge1 = Math.sin(nx * 1.4 + 0.5) * Math.cos(ny * 1.2 - 0.3) * 48;
+      const ridge2 = Math.sin(nx * 3.1 - ny * 2.4) * 22;
+      const slope = Math.pow(distMeters / 1000, 1.35) * 32;
+      const h = baseElev + Math.max(-8, ridge1 + ridge2 + slope);
+      return Math.round(h * 10) / 10;
+    }
+
+    // Open-Meteo Elevation API から放射状サンプル点の標高をバッチ取得
+    async function fetchOpenMeteoGrid(centerLat, centerLon) {
+      // API制限を考慮し、24方位 × 5距離ステップ = 120点 + 観測点1点 = 121座標を一括リクエスト
+      const sampleAzimuths = [];
+      for (let az = 0; az < 360; az += 15) sampleAzimuths.push(az);
+      const sampleDists = [300, 800, 1400, 2100, 2800];
+
+      const lats = [centerLat];
+      const lons = [centerLon];
+      const meta = [{ isCenter: true }];
+
+      const metersPerDegLat = 111320;
+      const metersPerDegLon = 111320 * Math.cos(degToRad(centerLat));
+
+      for (const az of sampleAzimuths) {
+        const rad = degToRad(az);
+        for (const d of sampleDists) {
+          const dNorth = Math.cos(rad) * d;
+          const dEast = Math.sin(rad) * d;
+          lats.push(Number((centerLat + dNorth / metersPerDegLat).toFixed(5)));
+          lons.push(Number((centerLon + dEast / metersPerDegLon).toFixed(5)));
+          meta.push({ isCenter: false, az, d });
+        }
+      }
+
+      const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lons.join(',')}`;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6500);
+
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!json || !Array.isArray(json.elevation)) throw new Error('Invalid elevation payload');
+
+      return { elevations: json.elevation, meta };
+    }
+
+    // メインの地形構築＋遮蔽判定＋可視最高点探索
+    async function buildTerrainAndAnalyze() {
+      AppState.isLoadingData = true;
+      DOM.recalcIcon.classList.add('animate-spin');
+
+      let apiGridMap = null;
+      let baseObsGround = 28.0;
+
+      if (AppState.dataSource === 'open-meteo') {
+        try {
+          showToast('Open-Meteo APIから周辺標高を取得中...');
+          const { elevations, meta } = await fetchOpenMeteoGrid(AppState.lat, AppState.lon);
+          baseObsGround = elevations[0] ?? 28.0;
+          apiGridMap = new Map();
+          for (let i = 1; i < meta.length; i++) {
+            const key = `${meta[i].az}_${meta[i].d}`;
+            apiGridMap.set(key, elevations[i]);
+          }
+          showToast('Open-Meteo 実標高データの反映完了');
+        } catch (err) {
+          showToast('API取得失敗のためデモ地形＋建物へフォールバックしました');
+          apiGridMap = null;
+        }
+      }
+
+      AppState.observerGroundElev = baseObsGround;
+      const obsH = AppState.observerTotalElev;
+      DOM.hudObsElev.textContent = `${obsH.toFixed(1)} m`;
+
+      const landmarks = getLandmarkFeatures();
+      const distSteps = [120, 260, 420, 620, 880, 1180, 1520, 1900, 2350, 2850];
+      const rays = [];
+      const allCandidates = [];
+
+      // 3°刻みで360°全周レイを生成
+      for (let az = 0; az < 360; az += AppState.rayStepDeg) {
+        const raySamples = [];
+
+        // 1) 通常距離ステップの地形＋市街地建物サンプル
+        for (const d of distSteps) {
+          let groundH = 0;
+          if (apiGridMap) {
+            // 最寄りの15°方位・距離から補間取得
+            const nearestAz = (Math.round(az / 15) * 15) % 360;
+            const nearestDist = [300, 800, 1400, 2100, 2800].reduce((prev, curr) =>
+              Math.abs(curr - d) < Math.abs(prev - d) ? curr : prev
+            );
+            const baseSample = apiGridMap.get(`${nearestAz}_${nearestDist}`) ?? baseObsGround;
+            // レイ間の自然な連続性を持たせる微小補間
+            const microWave = Math.sin(degToRad(az * 5)) * Math.cos(d * 0.004) * 3.5;
+            groundH = Math.max(0, baseSample + microWave);
+          } else {
+            groundH = sampleProceduralGround(az, d, baseObsGround);
+          }
+
+          // 市街地エリア (d < 1100m) には低〜中層の一般建物を確率配置
+          let buildingH = 0;
+          let label = null;
+          let isLandmark = false;
+
+          if (d <= 1050) {
+            const hash = Math.abs(Math.sin(az * 12.9898 + d * 78.233) * 43758.5453) % 1;
+            if (hash > 0.68) {
+              buildingH = Math.round(10 + (hash - 0.68) * 95); // 10m〜40mの一般ビル
+            }
+          }
+
+          raySamples.push({
+            id: `pt_${az}_${d}`,
+            name: label || `${getCardinalDirection(az)}稜線 (${(d / 1000).toFixed(1)}km)`,
+            azimuth: az,
+            distance: d,
+            groundH: Math.round(groundH * 10) / 10,
+            buildingH,
+            isLandmark,
+            isBuilding: buildingH > 0
+          });
+        }
+
+        // 2) このレイ方位付近にランドマーク（主要ビル・山頂）があれば挿入
+        for (const lm of landmarks) {
+          const azDiff = Math.abs(shortestAngleDiff(lm.azimuth, az));
+          if (azDiff <= AppState.rayStepDeg * 0.5) {
+            let groundH = apiGridMap
+              ? (apiGridMap.get(`${(Math.round(az / 15) * 15) % 360}_2100`) ?? baseObsGround)
+              : sampleProceduralGround(lm.azimuth, lm.dist, baseObsGround);
+
+            if (!apiGridMap && lm.extraElev) {
+              groundH = baseObsGround + lm.extraElev;
+            } else if (apiGridMap && !lm.isBuilding) {
+              // 実標高モード時は実地形標高を尊重し、ランドマーク名のみ付与
+              groundH = Math.max(groundH, baseObsGround + 15);
+            }
+
+            raySamples.push({
+              id: `lm_${lm.name}`,
+              name: lm.name,
+              azimuth: lm.azimuth,
+              distance: lm.dist,
+              groundH: Math.round(groundH * 10) / 10,
+              buildingH: lm.buildingH,
+              isLandmark: true,
+              isBuilding: lm.isBuilding
+            });
+          }
+        }
+
+        // 3) 【重要】手前（近距離）から奥（遠距離）へソートして遮蔽判定を実行
+        raySamples.sort((a, b) => a.distance - b.distance);
+
+        let maxElevationAngleOnRay = -90.0; // この方位レイ上で手前に出現した最大仰角
+
+        for (const pt of raySamples) {
+          // 到達高さ = 地盤標高 + 建物高さ
+          pt.totalH = Math.round((pt.groundH + pt.buildingH) * 10) / 10;
+          // 観測者カメラ高さとの差分 Δh
+          pt.deltaH = Math.round((pt.totalH - obsH) * 10) / 10;
+          // 仰角 θ = atan2(Δh, d) [度]
+          pt.thetaDeg = radToDeg(Math.atan2(pt.deltaH, pt.distance));
+
+          // 手前の稜線・建物頂の最大仰角以下なら「遮蔽 (occluded)」と判定
+          if (pt.thetaDeg <= maxElevationAngleOnRay) {
+            pt.occluded = true;
+          } else {
+            pt.occluded = false;
+            maxElevationAngleOnRay = pt.thetaDeg;
+          }
+
+          allCandidates.push(pt);
+        }
+
+        rays.push({
+          azimuth: az,
+          samples: raySamples,
+          horizonThetaDeg: maxElevationAngleOnRay
+        });
+      }
+
+      AppState.rays = rays;
+      AppState.allCandidates = allCandidates;
+      AppState.visibleCandidates = allCandidates.filter((p) => !p.occluded);
+
+      // 360°全周囲の可視最高点（最大仰角θ地点）を特定
+      let globalBest = null;
+      for (const pt of AppState.visibleCandidates) {
+        if (!globalBest || pt.thetaDeg > globalBest.thetaDeg) {
+          globalBest = pt;
+        }
+      }
+      AppState.globalBestPeak = globalBest;
+
+      if (globalBest) {
+        DOM.globalPeakQuick.textContent = `${globalBest.azimuth.toFixed(0)}° (θ:${globalBest.thetaDeg.toFixed(1)}°)`;
+      }
+
+      updateFovPeakAndHud();
+      AppState.isLoadingData = false;
+      DOM.recalcIcon.classList.remove('animate-spin');
+    }
+
+    // 現在のヨー角に基づき、カメラ視野角(FOV)内の可視最高点をリアルタイム更新
+    function updateFovPeakAndHud() {
+      const halfFov = AppState.fovHorizontalDeg / 2;
+      let bestInFov = null;
+
+      for (const pt of AppState.visibleCandidates) {
+        const deltaAz = shortestAngleDiff(pt.azimuth, AppState.yawDeg);
+        if (Math.abs(deltaAz) <= halfFov) {
+          if (!bestInFov || pt.thetaDeg > bestInFov.thetaDeg) {
+            bestInFov = pt;
+          }
+        }
+      }
+
+      // 視野内に候補がない場合は全周最高点を参考表示としてフォールバック
+      const activePeak = bestInFov || AppState.globalBestPeak;
+      AppState.fovBestPeak = bestInFov;
+
+      // 上部HUD更新
+      const yawRounded = Math.round(normalizeAngle360(AppState.yawDeg)) % 360;
+      DOM.hudYawDeg.textContent = `${String(yawRounded).padStart(3, '0')}°`;
+      DOM.hudYawDir.textContent = getCardinalDirection(yawRounded);
+      DOM.hudSensorSource.textContent = `方位: ${AppState.useSensorYaw ? AppState.sensorTypeLabel : '手動スライダー'}`;
+
+      if (activePeak) {
+        if (bestInFov) {
+          DOM.hudPeakScopeBadge.textContent = `FOV ${AppState.fovHorizontalDeg}°内 最高点`;
+          DOM.hudPeakScopeBadge.className = 'text-[9px] px-1.5 py-0.2 rounded bg-amber-500/25 text-amber-200 border border-amber-400/50';
+        } else {
+          DOM.hudPeakScopeBadge.textContent = '視野外（全周参考）';
+          DOM.hudPeakScopeBadge.className = 'text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-600';
+        }
+        DOM.hudPeakName.textContent = `${activePeak.name} (${(activePeak.distance / 1000).toFixed(2)}km)`;
+        DOM.hudPeakAlt.textContent = `${activePeak.totalH.toFixed(1)}m`;
+        const sign = activePeak.deltaH >= 0 ? '+' : '';
+        DOM.hudPeakRelH.textContent = `${sign}${activePeak.deltaH.toFixed(1)}m`;
+        DOM.hudPeakTheta.textContent = `${activePeak.thetaDeg >= 0 ? '+' : ''}${activePeak.thetaDeg.toFixed(2)}°`;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 3. 上段ビュー描画: カメラ映像 + 疑似スカイライン + 仰角0°固定ARオーバーレイ
+     * ============================================================================
+     */
+    function renderArOverlayCanvas() {
+      const canvas = DOM.arCanvas;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(rect.width * dpr));
+      const h = Math.max(1, Math.floor(rect.height * dpr));
+
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const cw = rect.width;
+      const ch = rect.height;
+
+      ctx.clearRect(0, 0, cw, ch);
+
+      // 仰角 0° の水平線Y座標（画面のやや下寄り 62% 位置に固定し、上空の仰角を広く見せる）
+      const horizonY = ch * 0.62;
+      const pxPerDegX = cw / AppState.fovHorizontalDeg;
+      const pxPerDegY = ch / AppState.fovVerticalDeg;
+
+      // 1) カメラ未稼働時は綺麗な疑似ナイトスカイライン＆地形シルエットを描画
+      if (!AppState.cameraActive) {
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, ch);
+        skyGrad.addColorStop(0, '#050b18');
+        skyGrad.addColorStop(0.55, '#0c1c36');
+        skyGrad.addColorStop(0.62, '#132a4a');
+        skyGrad.addColorStop(1, '#070d17');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, cw, ch);
+
+        // 遠くの稜線シルエットを現在ヨー角に応じて描画
+        ctx.beginPath();
+        ctx.moveTo(0, ch);
+        for (let sx = 0; sx <= cw; sx += 4) {
+          const deltaAz = (sx - cw / 2) / pxPerDegX;
+          const worldAz = normalizeAngle360(AppState.yawDeg + deltaAz);
+          const rayIdx = Math.floor(worldAz / AppState.rayStepDeg) % AppState.rays.length;
+          const ray = AppState.rays[rayIdx];
+          const maxTheta = ray ? ray.horizonThetaDeg : 0;
+          const py = horizonY - maxTheta * pxPerDegY;
+          ctx.lineTo(sx, Math.min(ch, py));
+        }
+        ctx.lineTo(cw, ch);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(15, 29, 52, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        // カメラ映像の視認性を高める上下ビネット
+        const vig = ctx.createLinearGradient(0, 0, 0, ch);
+        vig.addColorStop(0, 'rgba(2, 6, 23, 0.45)');
+        vig.addColorStop(0.5, 'rgba(2, 6, 23, 0.05)');
+        vig.addColorStop(1, 'rgba(2, 6, 23, 0.55)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, cw, ch);
+      }
+
+      // 2) 仰角グリッド線 (-10°, -5°, 0°[水平線基準], +5°, +10°, +15°, +20°, +25°)
+      const elevTicks = [-10, -5, 0, 5, 10, 15, 20, 25];
+      for (const deg of elevTicks) {
+        const y = horizonY - deg * pxPerDegY;
+        if (y < 14 || y > ch - 10) continue;
+
+        ctx.beginPath();
+        if (deg === 0) {
+          // 仰角 0° 水平基準線（強調）
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([]);
+        } else {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+        }
+        ctx.moveTo(0, y);
+        ctx.lineTo(cw, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 左端仰角ラベル
+        ctx.font = deg === 0 ? 'bold 10px "JetBrains Mono", monospace' : '9px "JetBrains Mono", monospace';
+        ctx.fillStyle = deg === 0 ? '#34d399' : 'rgba(203, 213, 225, 0.65)';
+        const label = deg === 0 ? '0.0° [水平基準]' : `${deg > 0 ? '+' : ''}${deg}°`;
+        ctx.fillText(label, 8, y - 4);
+      }
+
+      // 3) 水平線上の左右方位目盛り（5°刻み）
+      const startAz = Math.floor((AppState.yawDeg - AppState.fovHorizontalDeg / 2) / 5) * 5;
+      const endAz = Math.ceil((AppState.yawDeg + AppState.fovHorizontalDeg / 2) / 5) * 5;
+      for (let az = startAz; az <= endAz; az += 5) {
+        const normAz = normalizeAngle360(az);
+        const deltaAz = shortestAngleDiff(normAz, AppState.yawDeg);
+        const x = cw / 2 + deltaAz * pxPerDegX;
+        const isMajor = normAz % 15 === 0;
+
+        ctx.beginPath();
+        ctx.strokeStyle = isMajor ? 'rgba(52, 211, 153, 0.85)' : 'rgba(52, 211, 153, 0.4)';
+        ctx.lineWidth = isMajor ? 1.5 : 1;
+        ctx.moveTo(x, horizonY - (isMajor ? 6 : 3));
+        ctx.lineTo(x, horizonY + (isMajor ? 6 : 3));
+        ctx.stroke();
+
+        if (isMajor) {
+          const dirStr = normAz % 45 === 0 ? `${normAz}° ${getCardinalDirection(normAz)}` : `${normAz}°`;
+          ctx.font = 'bold 9px "JetBrains Mono", monospace';
+          ctx.fillStyle = 'rgba(167, 243, 208, 0.9)';
+          ctx.textAlign = 'center';
+          ctx.fillText(dirStr, x, horizonY + 15);
+          ctx.textAlign = 'left';
+        }
+      }
+
+      // 中央垂直照準線 (δ = 0°)
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.moveTo(cw / 2, 16);
+      ctx.lineTo(cw / 2, ch - 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4) 視野内の候補点・遮蔽点の投影描画
+      const halfFov = AppState.fovHorizontalDeg / 2 + 4;
+      const inViewPoints = AppState.allCandidates.filter((pt) => {
+        const dAz = shortestAngleDiff(pt.azimuth, AppState.yawDeg);
+        // ランドマーク、または可視点のみ描画（情報過多を防止）
+        return Math.abs(dAz) <= halfFov && (pt.isLandmark || !pt.occluded);
+      });
+
+      // 遠い点から手前の点へ描画
+      inViewPoints.sort((a, b) => b.distance - a.distance);
+
+      const activePeak = AppState.fovBestPeak || AppState.globalBestPeak;
+
+      for (const pt of inViewPoints) {
+        const isPeak = activePeak && pt.id === activePeak.id;
+        if (isPeak) continue; // 最高点は最後に最前面描画
+
+        const dAz = shortestAngleDiff(pt.azimuth, AppState.yawDeg);
+        const x = cw / 2 + dAz * pxPerDegX;
+        const y = horizonY - pt.thetaDeg * pxPerDegY;
+
+        if (y < 10 || y > ch - 10) continue;
+
+        if (pt.occluded) {
+          // 遮蔽されているランドマークは半透明グレー×と「遮蔽」表示
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x - 4, y - 4);
+          ctx.lineTo(x + 4, y + 4);
+          ctx.moveTo(x + 4, y - 4);
+          ctx.lineTo(x - 4, y + 4);
+          ctx.stroke();
+
+          if (pt.isLandmark) {
+            ctx.font = '9px "Inter", sans-serif';
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+            ctx.fillText(`[遮蔽] ${pt.name}`, x + 6, y + 3);
+          }
+        } else {
+          // 非遮蔽（可視）候補点
+          const color = pt.isLandmark ? '#38bdf8' : 'rgba(34, 211, 238, 0.65)';
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, pt.isLandmark ? 4 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (pt.isLandmark) {
+            // 水平線からの垂直補助線
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.moveTo(x, horizonY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+
+            ctx.font = '600 10px "Inter", sans-serif';
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillText(`${pt.name} (θ:${pt.thetaDeg.toFixed(1)}°)`, x + 7, y - 2);
+            ctx.font = '9px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillText(`${pt.totalH.toFixed(0)}m / +${pt.deltaH.toFixed(0)}m`, x + 7, y + 9);
+          }
+        }
+      }
+
+      // 5) 可視最高点（最大仰角θ地点）の強調ターゲット描画
+      if (activePeak) {
+        const dAz = shortestAngleDiff(activePeak.azimuth, AppState.yawDeg);
+        if (Math.abs(dAz) <= halfFov) {
+          const px = cw / 2 + dAz * pxPerDegX;
+          const py = Math.max(28, Math.min(ch - 24, horizonY - activePeak.thetaDeg * pxPerDegY));
+          const pulse = (Math.sin(AppState.animTime * 5) + 1) * 0.5;
+
+          // 水平基準線(0°)からの垂直高さインジケーター
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.moveTo(px, horizonY);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 水平線上の足元マーカー
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(px, horizonY, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // パルス外輪レティクル
+          ctx.beginPath();
+          ctx.strokeStyle = `rgba(251, 191, 36, ${0.4 + pulse * 0.5})`;
+          ctx.lineWidth = 2;
+          ctx.arc(px, py, 11 + pulse * 5, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // 中心コア
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(px, py, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // 情報コールアウトボックス（画面端で見切れないよう左右自動反転）
+          const boxW = 166;
+          const boxH = 46;
+          const placeLeft = px + boxW + 16 > cw;
+          const bx = placeLeft ? Math.max(8, px - boxW - 14) : px + 14;
+          const by = Math.max(24, Math.min(ch - boxH - 10, py - boxH / 2));
+
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, boxW, boxH, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = 'bold 10px "Inter", sans-serif';
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillText(`★ 可視最高点: ${activePeak.name}`, bx + 7, by + 14);
+
+          ctx.font = 'bold 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`標高:${activePeak.totalH.toFixed(0)}m (相対+${activePeak.deltaH.toFixed(0)}m)`, bx + 7, by + 27);
+
+          ctx.font = 'bold 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#34d399';
+          ctx.fillText(`最大仰角 θ = ${activePeak.thetaDeg.toFixed(2)}°`, bx + 7, by + 40);
+        } else {
+          // 視野外にある場合は画面左右端に方向ガイド矢印を表示
+          const isRight = dAz > 0;
+          const arrowX = isRight ? cw - 18 : 18;
+          const arrowY = ch * 0.42;
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.92)';
+          ctx.beginPath();
+          if (isRight) {
+            ctx.moveTo(arrowX + 8, arrowY);
+            ctx.lineTo(arrowX - 6, arrowY - 8);
+            ctx.lineTo(arrowX - 6, arrowY + 8);
+          } else {
+            ctx.moveTo(arrowX - 8, arrowY);
+            ctx.lineTo(arrowX + 6, arrowY - 8);
+            ctx.lineTo(arrowX + 6, arrowY + 8);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.font = 'bold 10px "Inter", sans-serif';
+          ctx.textAlign = isRight ? 'right' : 'left';
+          ctx.fillText(`最高点 ${Math.abs(dAz).toFixed(0)}°${isRight ? '右' : '左'}`, isRight ? arrowX - 10 : arrowX + 10, arrowY + 3);
+          ctx.textAlign = 'left';
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * ============================================================================
+     * 4. 下段ビュー描画: ヨー角上向き(δ=0°)の前方レーダー/マップ
+     * ============================================================================
+     */
+    function renderRadarCanvas() {
+      const canvas = DOM.radarCanvas;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(rect.width * dpr));
+      const h = Math.max(1, Math.floor(rect.height * dpr));
+
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const cw = rect.width;
+      const ch = rect.height;
+
+      ctx.clearRect(0, 0, cw, ch);
+
+      // 前方を広く見渡すため、観測者位置をレーダー下部中央 (Y = 78%) に配置
+      const cx = cw / 2;
+      const cy = ch * 0.78;
+      const maxRadiusPx = Math.min(cw * 0.47, ch * 0.71);
+      const pxPerMeter = maxRadiusPx / AppState.maxRangeMeters;
+
+      // 1) 視界コーン（FOV扇形）を真上 (δ = 0°) 中心に描画
+      const halfFovRad = degToRad(AppState.fovHorizontalDeg / 2);
+      const coneGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxRadiusPx);
+      coneGrad.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+      coneGrad.addColorStop(1, 'rgba(56, 189, 248, 0.04)');
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, maxRadiusPx, -Math.PI / 2 - halfFovRad, -Math.PI / 2 + halfFovRad);
+      ctx.closePath();
+      ctx.fillStyle = coneGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // 2) 距離同心円リング (1km, 2km, 3km)
+      const rings = [1000, 2000, 3000];
+      for (const rMeters of rings) {
+        const rPx = rMeters * pxPerMeter;
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.font = '9px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
+        ctx.fillText(`${rMeters / 1000}km`, cx + 4, cy - rPx + 10);
+      }
+
+      // 3) 回転する方位コンパスリング（N/E/S/W）
+      const cardinals = [
+        { deg: 0, label: 'N', color: '#f87171' },
+        { deg: 90, label: 'E', color: '#94a3b8' },
+        { deg: 180, label: 'S', color: '#94a3b8' },
+        { deg: 270, label: 'W', color: '#94a3b8' }
+      ];
+      for (const c of cardinals) {
+        const relDeg = shortestAngleDiff(c.deg, AppState.yawDeg);
+        const rad = degToRad(relDeg - 90);
+        const tx = cx + Math.cos(rad) * (maxRadiusPx + 11);
+        const ty = cy + Math.sin(rad) * (maxRadiusPx + 11);
+
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = c.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(c.label, tx, ty);
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      // 4) 遮蔽の視覚化: 視野内の各レイについて最初の遮蔽発生距離まで視線を描画
+      for (const ray of AppState.rays) {
+        const relDeg = shortestAngleDiff(ray.azimuth, AppState.yawDeg);
+        if (Math.abs(relDeg) > AppState.fovHorizontalDeg / 2 + 10) continue;
+
+        const rad = degToRad(relDeg - 90);
+        const firstOccluded = ray.samples.find((s) => s.occluded);
+        const clearDist = firstOccluded ? firstOccluded.distance : AppState.maxRangeMeters;
+        const rClearPx = Math.min(maxRadiusPx, clearDist * pxPerMeter);
+
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(rad) * rClearPx, cy + Math.sin(rad) * rClearPx);
+        ctx.stroke();
+      }
+
+      // 5) 候補点・遮蔽点・可視最高点のプロット（タップ判定用配列も更新）
+      const hitTargets = [];
+      const activePeak = AppState.fovBestPeak || AppState.globalBestPeak;
+
+      for (const pt of AppState.allCandidates) {
+        // レーダーの視認性を保つため、ランドマーク、可視点、または一部の遮蔽点を表示
+        if (!pt.isLandmark && pt.occluded && pt.azimuth % 6 !== 0) continue;
+
+        const relDeg = shortestAngleDiff(pt.azimuth, AppState.yawDeg);
+        const rad = degToRad(relDeg - 90);
+        const rPx = Math.min(maxRadiusPx, pt.distance * pxPerMeter);
+        const px = cx + Math.cos(rad) * rPx;
+        const py = cy + Math.sin(rad) * rPx;
+
+        // 画面外すぎる下方はスキップ
+        if (py > ch - 4) continue;
+
+        const isPeak = activePeak && pt.id === activePeak.id;
+        const isSelected = AppState.selectedPoint && pt.id === AppState.selectedPoint.id;
+
+        if (pt.isLandmark || !pt.occluded || isPeak) {
+          hitTargets.push({ pt, x: px, y: py, radius: isPeak ? 18 : 13 });
+        }
+
+        if (isPeak) continue; // 最高点は最後に最前面へ描画
+
+        if (pt.occluded) {
+          // 遮蔽点: グレーの × 印
+          ctx.strokeStyle = pt.isLandmark ? 'rgba(148, 163, 184, 0.65)' : 'rgba(100, 116, 139, 0.35)';
+          ctx.lineWidth = pt.isLandmark ? 1.5 : 1;
+          const sz = pt.isLandmark ? 3.5 : 2;
+          ctx.beginPath();
+          ctx.moveTo(px - sz, py - sz);
+          ctx.lineTo(px + sz, py + sz);
+          ctx.moveTo(px + sz, py - sz);
+          ctx.lineTo(px - sz, py + sz);
+          ctx.stroke();
+        } else {
+          // 非遮蔽（可視）候補点: シアンドット
+          ctx.fillStyle = pt.isLandmark ? '#38bdf8' : 'rgba(34, 211, 238, 0.72)';
+          ctx.beginPath();
+          ctx.arc(px, py, pt.isLandmark ? 4 : 2.3, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (pt.isLandmark) {
+            ctx.font = '9px "Inter", sans-serif';
+            ctx.fillStyle = '#bae6fd';
+            ctx.fillText(pt.name, px + 6, py + 3);
+          }
+        }
+
+        if (isSelected) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(px, py, 8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // 6) 可視最高点の強調マーカー & 観測者からの視線ビーム
+      if (activePeak) {
+        const relDeg = shortestAngleDiff(activePeak.azimuth, AppState.yawDeg);
+        const rad = degToRad(relDeg - 90);
+        const rPx = Math.min(maxRadiusPx, activePeak.distance * pxPerMeter);
+        const px = cx + Math.cos(rad) * rPx;
+        const py = cy + Math.sin(rad) * rPx;
+        const pulse = (Math.sin(AppState.animTime * 5) + 1) * 0.5;
+
+        // 観測者からの直達視線ライン
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // パルス円
+        ctx.beginPath();
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.4 + pulse * 0.5})`;
+        ctx.lineWidth = 2;
+        ctx.arc(px, py, 9 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 中心ゴールドマーカー
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // ラベル
+        ctx.font = 'bold 10px "Inter", sans-serif';
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(`★ ${activePeak.name} (${activePeak.thetaDeg.toFixed(1)}°)`, px + 8, py - 4);
+      }
+
+      // 7) 観測者アイコン（下部中央）
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 前方方向矢印 (δ=0°)
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 14);
+      ctx.lineTo(cx - 4.5, cy - 7);
+      ctx.lineTo(cx + 4.5, cy - 7);
+      ctx.closePath();
+      ctx.fill();
+
+      AppState.radarHitTargets = hitTargets;
+      ctx.restore();
+    }
+
+    /**
+     * ============================================================================
+     * 5. インタラクション & アニメーションループ
+     * ============================================================================
+     */
+
+    // レーダーキャンバス上のタップで地点詳細を表示
+    function handleRadarTap(clientX, clientY) {
+      const rect = DOM.radarCanvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+
+      let closest = null;
+      let minDist = Infinity;
+
+      for (const item of AppState.radarHitTargets) {
+        const d = Math.hypot(item.x - x, item.y - y);
+        if (d <= item.radius && d < minDist) {
+          minDist = d;
+          closest = item.pt;
+        }
+      }
+
+      if (closest) {
+        AppState.selectedPoint = closest;
+        DOM.detailName.textContent = closest.name;
+        if (closest.occluded) {
+          DOM.detailStatusBadge.textContent = '遮蔽 (手前より低い)';
+          DOM.detailStatusBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+        } else {
+          DOM.detailStatusBadge.textContent = '可視 (非遮蔽)';
+          DOM.detailStatusBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300';
+        }
+        DOM.detailMeta.textContent = `方位: ${closest.azimuth.toFixed(0)}° (${getCardinalDirection(closest.azimuth)}) / 距離: ${closest.distance}m / 仰角θ: ${closest.thetaDeg.toFixed(2)}°`;
+        DOM.detailElev.textContent = `地盤: ${closest.groundH}m + 建物: ${closest.buildingH}m = 到達: ${closest.totalH}m (相対 ${closest.deltaH >= 0 ? '+' : ''}${closest.deltaH}m)`;
+        DOM.pointDetailModal.classList.remove('hidden');
+      }
+    }
+
+    // イベントリスナー登録
+    DOM.btnStartSensors.addEventListener('click', startAllSensorsAndCamera);
+
+    DOM.yawSlider.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      AppState.useSensorYaw = false;
+      AppState.targetYawDeg = val;
+      AppState.yawDeg = val;
+      updateSensorLockUI();
+      updateFovPeakAndHud();
+    });
+
+    DOM.btnToggleSensorLock.addEventListener('click', () => {
+      AppState.useSensorYaw = !AppState.useSensorYaw;
+      updateSensorLockUI();
+      if (AppState.useSensorYaw && !AppState.sensorActive) {
+        showToast('「開始」ボタンを押すと端末の方位センサーと連動します');
+      }
+    });
+
+    DOM.dataSourceSelect.addEventListener('change', async (e) => {
+      AppState.dataSource = e.target.value;
+      await buildTerrainAndAnalyze();
+    });
+
+    DOM.btnRecalc.addEventListener('click', async () => {
+      await buildTerrainAndAnalyze();
+      showToast('地形・建物・遮蔽判定を再計算しました');
+    });
+
+    DOM.btnFocusGlobalPeak.addEventListener('click', () => {
+      if (AppState.globalBestPeak) {
+        AppState.useSensorYaw = false;
+        updateSensorLockUI();
+        AppState.targetYawDeg = Math.round(AppState.globalBestPeak.azimuth);
+        DOM.yawSlider.value = AppState.targetYawDeg;
+        showToast(`全周最高点「${AppState.globalBestPeak.name}」の方位へ回転`);
+      }
+    });
+
+    DOM.radarCanvas.addEventListener('click', (e) => {
+      handleRadarTap(e.clientX, e.clientY);
+    });
+
+    DOM.btnCloseDetail.addEventListener('click', () => {
+      DOM.pointDetailModal.classList.add('hidden');
+      AppState.selectedPoint = null;
+    });
+
+    DOM.btnTurnToDetail.addEventListener('click', () => {
+      if (AppState.selectedPoint) {
+        AppState.useSensorYaw = false;
+        updateSensorLockUI();
+        AppState.targetYawDeg = Math.round(AppState.selectedPoint.azimuth);
+        DOM.yawSlider.value = AppState.targetYawDeg;
+        DOM.pointDetailModal.classList.add('hidden');
+      }
+    });
+
+    // メイン描画＆ローパスフィルタ更新ループ
+    let lastTimestamp = 0;
+    function animationLoop(timestamp) {
+      const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000 || 0.016);
+      lastTimestamp = timestamp;
+      AppState.animTime += dt;
+
+      // 最短角度差によるローパスフィルタでヨー角を滑らかに追従
+      const diff = shortestAngleDiff(AppState.targetYawDeg, AppState.yawDeg);
+      if (Math.abs(diff) > 0.02) {
+        AppState.yawDeg = normalizeAngle360(AppState.yawDeg + diff * AppState.smoothingAlpha);
+        if (AppState.useSensorYaw) {
+          DOM.yawSlider.value = Math.round(AppState.yawDeg) % 360;
+        }
+        updateFovPeakAndHud();
+      }
+
+      renderArOverlayCanvas();
+      renderRadarCanvas();
+
+      requestAnimationFrame(animationLoop);
+    }
+
+    // 初期化実行
+    window.addEventListener('load', async () => {
+      await buildTerrainAndAnalyze();
+      requestAnimationFrame(animationLoop);
+    });
+  </script>
+</body>
+</html>
