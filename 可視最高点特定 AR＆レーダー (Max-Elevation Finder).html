@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>可視最高点特定 AR＆レーダー</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #050a12;
+      color: #e2e8f0;
+      font-family: 'Inter', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* カスタムレンジスライダー（片手操作しやすい太めつまみ） */
+    input[type="range"].yaw-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #0f172a, #1e293b);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      outline: none;
+    }
+    input[type="range"].yaw-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #06b6d4;
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.8);
+      cursor: pointer;
+    }
+    input[type="range"].yaw-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #06b6d4;
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.8);
+      cursor: pointer;
+    }
+
+    /* レーダー・ARキャンバスのコンテナ */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+    }
+
+    /* 微細なトーストアニメーション */
+    @keyframes fadeSlideDown {
+      0% { opacity: 0; transform: translate(-50%, -8px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -8px); }
+    }
+    .toast-anim {
+      animation: fadeSlideDown 2.8s ease-in-out forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-[100dvh] w-full bg-[#050a12] text-slate-100">
+
+  <!-- トースト通知（alert()の代替） -->
+  <div id="toast" class="pointer-events-none fixed top-14 left-1/2 z-50 hidden rounded-full border border-cyan-400/50 bg-slate-900/95 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 shadow-lg backdrop-blur-md"></div>
+
+  <!-- 1. 上部HUD -->
+  <header class="shrink-0 border-b border-cyan-500/30 bg-slate-950/95 px-2.5 py-1.5 shadow-md">
+    <div class="flex items-center justify-between gap-1.5">
+      <!-- 左：方位・ヨー角 -->
+      <div class="flex items-baseline gap-1.5">
+        <span id="hud-yaw" class="font-mono-num text-xl font-bold leading-none text-cyan-300">0.0°</span>
+        <span id="hud-dir" class="rounded bg-cyan-950/80 px-1.5 py-0.5 text-[11px] font-bold text-cyan-200 border border-cyan-500/40">N</span>
+        <span id="hud-sensor" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300 border border-slate-700">Manual</span>
+      </div>
+      <!-- 右：固定バッジ & オフセット -->
+      <div class="flex items-center gap-1">
+        <span class="rounded border border-emerald-500/50 bg-emerald-950/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 whitespace-nowrap">高さ基準: 仰角 0°固定</span>
+        <span id="hud-offset" class="font-mono-num rounded border border-amber-500/40 bg-amber-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 whitespace-nowrap">補正 +0.0°</span>
+      </div>
+    </div>
+
+    <!-- FOV内 可視最高点 リアルタイム表示 -->
+    <div class="mt-1 flex items-center justify-between gap-2 rounded-lg border border-amber-400/35 bg-gradient-to-r from-amber-950/50 via-slate-900/90 to-slate-900/90 px-2 py-1">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+        <span class="text-[10px] font-bold text-amber-300 shrink-0">可視最高点</span>
+        <span id="hud-max-name" class="truncate text-xs font-bold text-white">--</span>
+      </div>
+      <div class="font-mono-num flex items-center gap-2 shrink-0 text-[11px]">
+        <span class="text-slate-300">標高 <strong id="hud-max-elev" class="text-white">--</strong>m</span>
+        <span class="text-slate-300">Δh <strong id="hud-max-dh" class="text-emerald-300">--</strong>m</span>
+        <span class="text-amber-300 font-bold">θ <span id="hud-max-theta">--</span>°</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2. 上段：ARカメラビュー -->
+  <section class="relative min-h-0 flex-[44] w-full overflow-hidden border-b border-cyan-500/30 bg-slate-900">
+    <!-- 背面カメラ映像 -->
+    <video id="camera-video" class="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-300" playsinline autoplay muted></video>
+    <!-- ARオーバーレイ＋疑似スカイライン用Canvas -->
+    <canvas id="ar-canvas" class="relative z-10 h-full w-full"></canvas>
+
+    <!-- 左上ミニラベル -->
+    <div class="pointer-events-none absolute top-1.5 left-2 z-20 flex items-center gap-1.5">
+      <span id="camera-mode-badge" class="rounded bg-slate-950/80 border border-slate-600/60 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300 backdrop-blur-sm">疑似スカイライン</span>
+      <span class="rounded bg-slate-950/80 border border-cyan-500/40 px-1.5 py-0.5 text-[10px] font-mono-num text-cyan-200 backdrop-blur-sm">FOV ±30°</span>
+    </div>
+  </section>
+
+  <!-- 3. 選択地点インスペクターバー（レーダー外側・×で閉じる） -->
+  <div id="inspector-bar" class="hidden shrink-0 border-b border-cyan-400/50 bg-slate-900/95 px-2.5 py-1.5 shadow-inner">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <span id="insp-badge" class="rounded px-1.5 py-0.5 text-[10px] font-bold">可視</span>
+          <span id="insp-name" class="truncate text-xs font-bold text-white">--</span>
+        </div>
+        <div class="font-mono-num mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-300">
+          <span>到達 <strong id="insp-elev" class="text-white">--</strong>m</span>
+          <span>Δh <strong id="insp-dh" class="text-emerald-300">--</strong>m</span>
+          <span>θ <strong id="insp-theta" class="text-amber-300">--</strong>°</span>
+          <span>距離 <strong id="insp-dist" class="text-cyan-200">--</strong>m</span>
+          <span>方位 <strong id="insp-bearing" class="text-cyan-200">--</strong>°</span>
+        </div>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <button id="btn-set-ref" type="button" class="rounded-md border border-amber-400/60 bg-amber-950/70 px-2 py-1 text-[10px] font-bold text-amber-200 active:scale-95">
+          補正基準にする
+        </button>
+        <button id="btn-close-insp" type="button" aria-label="閉じる" class="flex h-6 w-6 items-center justify-center rounded-md border border-slate-600 bg-slate-800 text-sm font-bold text-slate-300 active:scale-95">
+          ×
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 下段：前方レーダービュー -->
+  <section class="relative min-h-0 flex-[42] w-full overflow-hidden bg-[#060d18]">
+    <canvas id="radar-canvas" class="h-full w-full"></canvas>
+
+    <!-- 右上：非線形距離スケール切替ボタン -->
+    <div class="absolute top-1.5 right-2 z-20 flex flex-col items-end gap-1">
+      <div class="flex overflow-hidden rounded-lg border border-cyan-500/40 bg-slate-950/85 p-0.5 backdrop-blur-sm shadow">
+        <button data-scale="sqrt" type="button" class="scale-btn rounded px-1.5 py-1 text-[10px] font-bold transition">近拡大(√)</button>
+        <button data-scale="cbrt" type="button" class="scale-btn rounded px-1.5 py-1 text-[10px] font-bold transition">強拡大(∛)</button>
+        <button data-scale="linear" type="button" class="scale-btn rounded px-1.5 py-1 text-[10px] font-bold transition">等倍</button>
+      </div>
+      <span id="radar-max-range-label" class="font-mono-num rounded bg-slate-950/75 px-1.5 py-0.5 text-[9px] text-slate-400 border border-slate-700/60">最大 2.5km</span>
+    </div>
+
+    <!-- 左上：凡例ミニ表示 -->
+    <div class="pointer-events-none absolute top-1.5 left-2 z-20 flex flex-col gap-0.5 rounded-lg border border-slate-700/60 bg-slate-950/75 px-1.5 py-1 text-[9px] text-slate-300 backdrop-blur-sm">
+      <div class="flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full bg-amber-400"></span>可視最高点</div>
+      <div class="flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full bg-cyan-400"></span>可視候補</div>
+      <div class="flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full bg-slate-500"></span>遮蔽点</div>
+    </div>
+  </section>
+
+  <!-- 5. 下部操作バー -->
+  <footer class="shrink-0 border-t border-cyan-500/30 bg-slate-950/95 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.6)]">
+    <!-- 1行目：手動ヨー角スライダー -->
+    <div class="mb-1.5 flex items-center gap-2">
+      <span class="text-[10px] font-bold text-slate-400 shrink-0">ヨー角</span>
+      <input id="yaw-slider" type="range" min="0" max="360" step="0.5" value="0" class="yaw-slider w-full" />
+      <span id="slider-val" class="font-mono-num w-11 text-right text-[11px] font-bold text-cyan-300 shrink-0">0.0°</span>
+    </div>
+
+    <!-- 2行目：アクションボタン群 -->
+    <div class="grid grid-cols-12 gap-1.5">
+      <button id="btn-start" type="button" class="col-span-3 rounded-lg border border-cyan-400/70 bg-gradient-to-b from-cyan-600 to-cyan-800 py-2 text-[11px] font-bold text-white shadow active:scale-95">
+        開始
+      </button>
+      <button id="btn-calibrate" type="button" class="col-span-2 rounded-lg border border-amber-400/70 bg-amber-900/80 py-2 text-[11px] font-bold text-amber-100 shadow active:scale-95">
+        補正
+      </button>
+      <button id="btn-reset-cal" type="button" class="col-span-2 rounded-lg border border-slate-600 bg-slate-800 py-2 text-[10px] font-bold text-slate-200 active:scale-95">
+        補正解除
+      </button>
+      <button id="btn-source" type="button" class="col-span-3 rounded-lg border border-emerald-500/50 bg-emerald-950/80 py-2 text-[10px] font-bold text-emerald-200 leading-tight active:scale-95">
+        デモ＋建物
+      </button>
+      <button id="btn-recalc" type="button" class="col-span-2 rounded-lg border border-slate-600 bg-slate-800 py-2 text-[10px] font-bold text-cyan-200 active:scale-95">
+        再計算
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 定数・設定
+      // ============================================================
+      const DEFAULT_LAT = 34.9785;  // 愛知県東浦町森岡付近
+      const DEFAULT_LON = 136.9605;
+      const OBSERVER_EYE_HEIGHT = 1.6; // 観測者カメラ高さ (m)
+      const FOV_HALF_DEG = 30;         // 片側視野角 (±30° => 全幅60°)
+      const RAY_SECTOR_HALF_DEG = 3.5; // 同一方位レイ判定セクタ幅 (±3.5°)
+      const LOWPASS_ALPHA = 0.16;      // ヨー角ローパスフィルタ係数
+      const VERTICAL_HALF_FOV_DEG = 22;// ARビューの縦方向表示範囲 (-22°〜+22°)
+
+      const DIRS_16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+
+      // ============================================================
+      // アプリ状態
+      // ============================================================
+      const state = {
+        observerLat: DEFAULT_LAT,
+        observerLon: DEFAULT_LON,
+        observerGroundElev: 12.0, // 観測地点の地盤標高(m)
+        rawYaw: 0.0,              // 補正前の現在のヨー角 (0-360)
+        smoothedRawYaw: 0.0,      // 平滑化済み未補正ヨー角
+        yawOffset: 0.0,           // 補正オフセット (-180〜+180)
+        sensorMode: 'Manual',     // 'Compass' | '3D-Matrix' | 'Manual'
+        sensorActive: false,
+        cameraActive: false,
+        dataSource: 'demo',       // 'demo' | 'open-meteo'
+        radarScale: 'sqrt',       // 'sqrt' | 'cbrt' | 'linear'
+        maxRangeM: 2500,          // レーダー最大表示距離(m)
+        candidates: [],           // 計算済み候補点配列
+        maxVisibleInFov: null,    // FOV内の可視最高点
+        selectedId: null,         // インスペクター選択中ID
+        calRefId: null,           // 補正基準として指定されたID
+        hitArMarkers: [],         // ARビュー上のタップ判定領域
+        hitRadarMarkers: [],      // レーダー上のタップ判定領域
+        toastTimer: null,
+        hasDeviceOrientation: false,
+        lastSensorTimestamp: 0,
+      };
+
+      // DOM参照
+      const el = {
+        toast: document.getElementById('toast'),
+        hudYaw: document.getElementById('hud-yaw'),
+        hudDir: document.getElementById('hud-dir'),
+        hudSensor: document.getElementById('hud-sensor'),
+        hudOffset: document.getElementById('hud-offset'),
+        hudMaxName: document.getElementById('hud-max-name'),
+        hudMaxElev: document.getElementById('hud-max-elev'),
+        hudMaxDh: document.getElementById('hud-max-dh'),
+        hudMaxTheta: document.getElementById('hud-max-theta'),
+        video: document.getElementById('camera-video'),
+        arCanvas: document.getElementById('ar-canvas'),
+        radarCanvas: document.getElementById('radar-canvas'),
+        cameraModeBadge: document.getElementById('camera-mode-badge'),
+        inspectorBar: document.getElementById('inspector-bar'),
+        inspBadge: document.getElementById('insp-badge'),
+        inspName: document.getElementById('insp-name'),
+        inspElev: document.getElementById('insp-elev'),
+        inspDh: document.getElementById('insp-dh'),
+        inspTheta: document.getElementById('insp-theta'),
+        inspDist: document.getElementById('insp-dist'),
+        inspBearing: document.getElementById('insp-bearing'),
+        btnSetRef: document.getElementById('btn-set-ref'),
+        btnCloseInsp: document.getElementById('btn-close-insp'),
+        yawSlider: document.getElementById('yaw-slider'),
+        sliderVal: document.getElementById('slider-val'),
+        btnStart: document.getElementById('btn-start'),
+        btnCalibrate: document.getElementById('btn-calibrate'),
+        btnResetCal: document.getElementById('btn-reset-cal'),
+        btnSource: document.getElementById('btn-source'),
+        btnRecalc: document.getElementById('btn-recalc'),
+        scaleBtns: document.querySelectorAll('.scale-btn'),
+        radarMaxRangeLabel: document.getElementById('radar-max-range-label'),
+      };
+
+      const arCtx = el.arCanvas.getContext('2d');
+      const radarCtx = el.radarCanvas.getContext('2d');
+
+      // ============================================================
+      // ユーティリティ（角度・距離・方位計算）
+      // ============================================================
+      const norm360 = (deg) => ((deg % 360) + 360) % 360;
+      const diff180 = (target, current) => {
+        let d = norm360(target) - norm360(current);
+        if (d > 180) d -= 360;
+        if (d < -180) d += 360;
+        return d;
+      };
+      const degToRad = (d) => (d * Math.PI) / 180;
+      const radToDeg = (r) => (r * 180) / Math.PI;
+      const getCurrentYaw = () => norm360(state.smoothedRawYaw + state.yawOffset);
+      const get16Dir = (deg) => DIRS_16[Math.round(norm360(deg) / 22.5) % 16];
+
+      // Haversine 水平距離 (m)
+      function calcDistanceM(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const p1 = degToRad(lat1);
+        const p2 = degToRad(lat2);
+        const dp = degToRad(lat2 - lat1);
+        const dl = degToRad(lon2 - lon1);
+        const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      // 真北基準の方位角 (0°=北, 90°=東)
+      function calcBearingDeg(lat1, lon1, lat2, lon2) {
+        const p1 = degToRad(lat1);
+        const p2 = degToRad(lat2);
+        const dl = degToRad(lon2 - lon1);
+        const y = Math.sin(dl) * Math.cos(p2);
+        const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+        return norm360(radToDeg(Math.atan2(y, x)));
+      }
+
+      // 基準点から距離(m)・方位(deg)だけ離れた座標を算出
+      function destinationPoint(lat, lon, distM, bearingDeg) {
+        const R = 6371000;
+        const br = degToRad(bearingDeg);
+        const dR = distM / R;
+        const p1 = degToRad(lat);
+        const l1 = degToRad(lon);
+        const p2 = Math.asin(Math.sin(p1) * Math.cos(dR) + Math.cos(p1) * Math.sin(dR) * Math.cos(br));
+        const l2 = l1 + Math.atan2(Math.sin(br) * Math.sin(dR) * Math.cos(p1), Math.cos(dR) - Math.sin(p1) * Math.sin(p2));
+        return { lat: radToDeg(p2), lon: radToDeg(l2) };
+      }
+
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('hidden', 'toast-anim');
+        void el.toast.offsetWidth; // reflow
+        el.toast.classList.add('toast-anim');
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          el.toast.classList.add('hidden');
+        }, 2800);
+      }
+
+      // ============================================================
+      // デモデータ生成（愛知県東浦町森岡付近 周囲360° 30点）
+      // ============================================================
+      function generateDemoCandidates(baseLat, baseLon) {
+        const specs = [
+          // 北方向 (0°付近)
+          { name: '森岡マンションA', b: 2, d: 180, g: 13, h: 24, type: 'bldg' },
+          { name: '北部丘陵の稜線', b: 3, d: 980, g: 58, h: 0, type: 'hill' },
+          { name: '共和方面・鉄塔', b: 14, d: 720, g: 24, h: 48, type: 'tower' },
+          { name: '大府市街ビル群', b: 25, d: 1650, g: 22, h: 55, type: 'bldg' },
+          // 北東〜東方向 (45°〜110°)
+          { name: '東浦駅西ビル', b: 48, d: 420, g: 10, h: 30, type: 'bldg' },
+          { name: '逢妻川送電鉄塔', b: 50, d: 1120, g: 8, h: 65, type: 'tower' },
+          { name: '刈谷ハイウェイタワー', b: 68, d: 2150, g: 18, h: 98, type: 'tower' },
+          { name: '集合住宅イースト', b: 86, d: 260, g: 11, h: 18, type: 'bldg' },
+          { name: '三河方面の遠景丘', b: 88, d: 2300, g: 82, h: 0, type: 'hill' },
+          { name: '物流倉庫屋上', b: 108, d: 340, g: 9, h: 16, type: 'bldg' },
+          { name: '東部給水塔', b: 110, d: 880, g: 20, h: 38, type: 'tower' },
+          // 南東〜南方向 (120°〜200°)
+          { name: '緒川商業ビル', b: 132, d: 620, g: 11, h: 28, type: 'bldg' },
+          { name: '南東アンテナ塔', b: 152, d: 950, g: 15, h: 54, type: 'tower' },
+          { name: '南側低層アパート', b: 176, d: 150, g: 12, h: 11, type: 'bldg' },
+          { name: 'イオン方面タワー', b: 178, d: 1280, g: 14, h: 72, type: 'bldg' },
+          { name: '衣浦湾臨海煙突', b: 181, d: 2350, g: 4, h: 145, type: 'tower' },
+          { name: '南西学校校舎', b: 204, d: 390, g: 18, h: 16, type: 'bldg' },
+          // 南西〜西方向 (210°〜290°)
+          { name: '於大公園の丘', b: 222, d: 760, g: 44, h: 12, type: 'hill' },
+          { name: '知多半島・鉄塔群', b: 224, d: 1850, g: 56, h: 52, type: 'tower' },
+          { name: '森岡西の住宅棟', b: 248, d: 210, g: 16, h: 14, type: 'bldg' },
+          { name: '知多丘陵ピーク', b: 250, d: 1540, g: 76, h: 0, type: 'hill' },
+          { name: '西側給水施設', b: 274, d: 510, g: 28, h: 20, type: 'tower' },
+          { name: '大池南の高台', b: 276, d: 1320, g: 64, h: 6, type: 'hill' },
+          // 北西〜北方向 (295°〜355°)
+          { name: '大府西のマンション', b: 298, d: 460, g: 22, h: 32, type: 'bldg' },
+          { name: '北西送電鉄塔', b: 300, d: 1410, g: 38, h: 62, type: 'tower' },
+          { name: 'あいち健康の森展望台', b: 318, d: 1920, g: 68, h: 36, type: 'hill' },
+          { name: '近隣テナントビル', b: 334, d: 240, g: 14, h: 19, type: 'bldg' },
+          { name: '北北西高層タワー', b: 336, d: 1740, g: 25, h: 88, type: 'bldg' },
+          { name: '森岡北・電波塔', b: 350, d: 640, g: 26, h: 42, type: 'tower' },
+          { name: '極北の稜線ピーク', b: 352, d: 2200, g: 92, h: 0, type: 'hill' },
+        ];
+
+        return specs.map((s, idx) => {
+          const pt = destinationPoint(baseLat, baseLon, s.d, s.b);
+          return {
+            id: `demo-${idx}`,
+            name: s.name,
+            lat: pt.lat,
+            lon: pt.lon,
+            groundElev: s.g,
+            bldgHeight: s.h,
+            type: s.type,
+            // 計算で埋まる項目
+            distance: s.d,
+            bearing: s.b,
+            topElev: s.g + s.h,
+            deltaH: 0,
+            thetaDeg: 0,
+            occluded: false,
+            occludedBy: null,
+          };
+        });
+      }
+
+      // Open-Meteo Elevation API による周囲標高サンプリング
+      async function fetchOpenMeteoCandidates(baseLat, baseLon) {
+        const rings = [300, 800, 1600]; // 3距離リング
+        const bearings = [];
+        for (let b = 0; b < 360; b += 30) bearings.push(b); // 12方位 => 計36点 + 現在地1点
+
+        const lats = [baseLat];
+        const lons = [baseLon];
+        const meta = [];
+
+        for (const d of rings) {
+          for (const b of bearings) {
+            const pt = destinationPoint(baseLat, baseLon, d, b);
+            lats.push(pt.lat.toFixed(6));
+            lons.push(pt.lon.toFixed(6));
+            meta.push({ d, b, lat: pt.lat, lon: pt.lon });
+          }
+        }
+
+        const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lons.join(',')}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!json || !Array.isArray(json.elevation) || json.elevation.length < lats.length) {
+          throw new Error('Invalid API response');
+        }
+
+        state.observerGroundElev = json.elevation[0];
+
+        return meta.map((m, idx) => {
+          const elev = json.elevation[idx + 1];
+          return {
+            id: `om-${idx}`,
+            name: `${get16Dir(m.b)} ${m.d >= 1000 ? (m.d / 1000).toFixed(1) + 'km' : m.d + 'm'}地点`,
+            lat: m.lat,
+            lon: m.lon,
+            groundElev: elev,
+            bldgHeight: 0,
+            type: 'hill',
+            distance: m.d,
+            bearing: m.b,
+            topElev: elev,
+            deltaH: 0,
+            thetaDeg: 0,
+            occluded: false,
+            occludedBy: null,
+          };
+        });
+      }
+
+      // ============================================================
+      // 標高・遮蔽判定・最大仰角計算
+      // ============================================================
+      function computeVisibilityAndMax() {
+        const observerTopElev = state.observerGroundElev + OBSERVER_EYE_HEIGHT;
+
+        // 1. 距離・方位・到達高さ・Δh・仰角θを計算
+        for (const c of state.candidates) {
+          c.distance = calcDistanceM(state.observerLat, state.observerLon, c.lat, c.lon);
+          c.bearing = calcBearingDeg(state.observerLat, state.observerLon, c.lat, c.lon);
+          c.topElev = c.groundElev + c.bldgHeight;
+          c.deltaH = c.topElev - observerTopElev;
+          c.thetaDeg = radToDeg(Math.atan2(c.deltaH, Math.max(c.distance, 1)));
+          c.occluded = false;
+          c.occludedBy = null;
+        }
+
+        // 2. 同一方位レイ（±RAY_SECTOR_HALF_DEG）上で手前から奥へ走査し遮蔽判定
+        const sortedByDist = [...state.candidates].sort((a, b) => a.distance - b.distance);
+        for (let i = 0; i < sortedByDist.length; i++) {
+          const far = sortedByDist[i];
+          let maxNearTheta = -Infinity;
+          let blocker = null;
+
+          for (let j = 0; j < i; j++) {
+            const near = sortedByDist[j];
+            if (Math.abs(diff180(far.bearing, near.bearing)) <= RAY_SECTOR_HALF_DEG) {
+              if (near.thetaDeg > maxNearTheta) {
+                maxNearTheta = near.thetaDeg;
+                blocker = near;
+              }
+            }
+          }
+
+          if (blocker && far.thetaDeg < maxNearTheta) {
+            far.occluded = true;
+            far.occludedBy = blocker.name;
+          }
+        }
+
+        // 3. レーダーの最大表示距離を調整
+        const maxD = state.candidates.reduce((m, c) => Math.max(m, c.distance), 1000);
+        state.maxRangeM = Math.ceil(maxD / 500) * 500;
+        el.radarMaxRangeLabel.textContent = `最大 ${(state.maxRangeM / 1000).toFixed(1)}km`;
+
+        updateFovMax();
+        updateInspectorUI();
+      }
+
+      // 現在のヨー角とFOVに基づき可視最高点を特定
+      function updateFovMax() {
+        const yaw = getCurrentYaw();
+        let best = null;
+        for (const c of state.candidates) {
+          if (c.occluded) continue;
+          const rel = diff180(c.bearing, yaw);
+          if (Math.abs(rel) <= FOV_HALF_DEG) {
+            if (!best || c.thetaDeg > best.thetaDeg) {
+              best = c;
+            }
+          }
+        }
+        state.maxVisibleInFov = best;
+      }
+
+      // ============================================================
+      // 3D回転行列による背面カメラ(-Z軸)水平方位算出
+      // ============================================================
+      function computeHeadingFromDeviceOrientation(alphaDeg, betaDeg, gammaDeg) {
+        const a = degToRad(alphaDeg || 0);
+        const b = degToRad(betaDeg || 0);
+        const g = degToRad(gammaDeg || 0);
+
+        const cA = Math.cos(a), sA = Math.sin(a);
+        const cB = Math.cos(b), sB = Math.sin(b);
+        const cG = Math.cos(g), sG = Math.sin(g);
+
+        // Z-X'-Y'' 回転行列から端末ローカル -Z 軸 (背面カメラ視線) のワールド水平投影 (East, North) を取得
+        // W3C DeviceOrientation 仕様に基づく背面カメラベクトル
+        const vx = -(sA * cB + cA * sG * sB); // 近似ではなく正確な 3D 列ベクトル -Z
+        const vy = -(cA * cB - sA * sG * sB);
+        // beta ≒ 90°(縦向き水平)で安定する Z軸(0,0,-1) の水平射影
+        const r13 = cA * sG + sA * sB * cG;
+        const r23 = sA * sG - cA * sB * cG;
+
+        // 背面カメラ (-Z軸) は -(r13, r23) 方向
+        const east = -r13;
+        const north = -r23;
+
+        if (Math.hypot(east, north) < 1e-4) {
+          return norm360(360 - (alphaDeg || 0));
+        }
+        const headingRad = Math.atan2(east, north);
+        return norm360(radToDeg(headingRad));
+      }
+
+      function applySensorYaw(headingDeg, mode) {
+        state.sensorMode = mode;
+        state.lastSensorTimestamp = Date.now();
+        const delta = diff180(headingDeg, state.smoothedRawYaw);
+        state.smoothedRawYaw = norm360(state.smoothedRawYaw + delta * LOWPASS_ALPHA);
+        state.rawYaw = headingDeg;
+        // スライダーも追従（ユーザー操作中でない場合）
+        const cur = getCurrentYaw();
+        el.yawSlider.value = cur.toFixed(1);
+        el.sliderVal.textContent = `${cur.toFixed(1)}°`;
+      }
+
+      function handleDeviceOrientation(e) {
+        let heading = null;
+        let mode = '3D-Matrix';
+
+        if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
+          heading = norm360(e.webkitCompassHeading);
+          mode = 'Compass';
+        } else if (e.alpha !== null && e.beta !== null && e.gamma !== null) {
+          heading = computeHeadingFromDeviceOrientation(e.alpha, e.beta, e.gamma);
+          mode = '3D-Matrix';
+        }
+
+        if (heading !== null) {
+          state.hasDeviceOrientation = true;
+          applySensorYaw(heading, mode);
+        }
+      }
+
+      // ============================================================
+      // 開始ボタン（カメラ・GPS・DeviceOrientation 許可要求）
+      // ============================================================
+      async function startSensorsAndCamera() {
+        const msgs = [];
+
+        // 1. DeviceOrientation (iOS 13+ 対応)
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          try {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res === 'granted') {
+              window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+              state.sensorActive = true;
+              msgs.push('方位センサーOK');
+            } else {
+              msgs.push('方位センサー拒否');
+            }
+          } catch (err) {
+            msgs.push('方位センサー例外');
+          }
+        } else if ('DeviceOrientationEvent' in window) {
+          window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+          state.sensorActive = true;
+          msgs.push('方位センサー開始');
+        }
+
+        // 2. GPS
+        if ('geolocation' in navigator) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              state.observerLat = pos.coords.latitude;
+              state.observerLon = pos.coords.longitude;
+              if (state.dataSource === 'demo') {
+                state.candidates = generateDemoCandidates(state.observerLat, state.observerLon);
+              }
+              computeVisibilityAndMax();
+              showToast('現在地GPSを取得しました');
+            },
+            () => {
+              showToast('GPS未取得のためデフォルト座標を使用');
+            },
+            { enableHighAccuracy: true, timeout: 5000 }
+          );
+        }
+
+        // 3. 背面カメラ
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'environment' } },
+              audio: false,
+            });
+            el.video.srcObject = stream;
+            await el.video.play();
+            el.video.classList.remove('opacity-0');
+            el.video.classList.add('opacity-100');
+            state.cameraActive = true;
+            el.cameraModeBadge.textContent = 'LIVE カメラ';
+            el.cameraModeBadge.classList.replace('text-slate-300', 'text-emerald-300');
+            el.cameraModeBadge.classList.replace('border-slate-600/60', 'border-emerald-500/60');
+            msgs.push('カメラOK');
+          } catch (err) {
+            msgs.push('カメラ未接続(疑似表示)');
+          }
+        } else {
+          msgs.push('カメラ非対応(疑似表示)');
+        }
+
+        showToast(msgs.join(' / '));
+      }
+
+      // ============================================================
+      // ヨー角補正機能
+      // ============================================================
+      function calibrateYaw() {
+        const currentYaw = getCurrentYaw();
+        let target = null;
+
+        // 優先1: 明示的に補正基準指定された対象
+        if (state.calRefId) {
+          target = state.candidates.find((c) => c.id === state.calRefId) || null;
+        }
+        // 優先2: 選択中の対象
+        if (!target && state.selectedId) {
+          target = state.candidates.find((c) => c.id === state.selectedId) || null;
+        }
+        // 優先3: 現在視野中心に最も近い候補点
+        if (!target && state.candidates.length > 0) {
+          target = state.candidates.reduce((best, c) => {
+            const dBest = Math.abs(diff180(best.bearing, currentYaw));
+            const dCur = Math.abs(diff180(c.bearing, currentYaw));
+            return dCur < dBest ? c : best;
+          });
+        }
+        // 優先4: 最大仰角点
+        if (!target) target = state.maxVisibleInFov;
+
+        if (!target) {
+          showToast('補正対象の候補点が見つかりません');
+          return;
+        }
+
+        state.yawOffset = diff180(target.bearing, state.smoothedRawYaw);
+        showToast(`補正完了: 「${target.name}」基準 (${state.yawOffset >= 0 ? '+' : ''}${state.yawOffset.toFixed(1)}°)`);
+        updateFovMax();
+      }
+
+      // ============================================================
+      // 非線形距離スケール変換（レーダー用）
+      // ============================================================
+      function scaleDistanceRatio(distM) {
+        const ratio = Math.min(Math.max(distM / state.maxRangeM, 0), 1);
+        if (state.radarScale === 'sqrt') return Math.sqrt(ratio);
+        if (state.radarScale === 'cbrt') return Math.cbrt(ratio);
+        return ratio;
+      }
+
+      // ============================================================
+      // インスペクターバー更新
+      // ============================================================
+      function updateInspectorUI() {
+        if (!state.selectedId) {
+          el.inspectorBar.classList.add('hidden');
+          return;
+        }
+        const c = state.candidates.find((x) => x.id === state.selectedId);
+        if (!c) {
+          el.inspectorBar.classList.add('hidden');
+          return;
+        }
+        el.inspectorBar.classList.remove('hidden');
+        el.inspName.textContent = c.name;
+        el.inspElev.textContent = c.topElev.toFixed(1);
+        el.inspDh.textContent = `${c.deltaH >= 0 ? '+' : ''}${c.deltaH.toFixed(1)}`;
+        el.inspTheta.textContent = `${c.thetaDeg >= 0 ? '+' : ''}${c.thetaDeg.toFixed(2)}`;
+        el.inspDist.textContent = Math.round(c.distance).toLocaleString();
+        el.inspBearing.textContent = c.bearing.toFixed(1);
+
+        const isMax = state.maxVisibleInFov && state.maxVisibleInFov.id === c.id;
+        if (isMax) {
+          el.inspBadge.textContent = '可視最高点';
+          el.inspBadge.className = 'rounded bg-amber-500/25 border border-amber-400/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-300';
+        } else if (c.occluded) {
+          el.inspBadge.textContent = '遮蔽';
+          el.inspBadge.className = 'rounded bg-slate-700 border border-slate-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-300';
+        } else {
+          el.inspBadge.textContent = '可視';
+          el.inspBadge.className = 'rounded bg-cyan-500/20 border border-cyan-400/60 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200';
+        }
+
+        const isRef = state.calRefId === c.id;
+        el.btnSetRef.textContent = isRef ? '補正基準を解除' : '補正基準にする';
+        el.btnSetRef.className = isRef
+          ? 'rounded-md border border-emerald-400/80 bg-emerald-950/80 px-2 py-1 text-[10px] font-bold text-emerald-200 active:scale-95'
+          : 'rounded-md border border-amber-400/60 bg-amber-950/70 px-2 py-1 text-[10px] font-bold text-amber-200 active:scale-95';
+      }
+
+      // ============================================================
+      // Canvas 高精細リサイズ
+      // ============================================================
+      function resizeCanvasToDisplaySize(canvas, ctx) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.floor(rect.width * dpr));
+        const h = Math.max(1, Math.floor(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w: rect.width, h: rect.height };
+      }
+
+      // ============================================================
+      // ARカメラビュー描画
+      // ============================================================
+      function renderArView(yaw, nowMs) {
+        const { w, h } = resizeCanvasToDisplaySize(el.arCanvas, arCtx);
+        const ctx = arCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        const horizonY = h * 0.56; // 仰角 0° 固定ライン（画面中央付近）
+
+        // カメラ未接続時は疑似スカイライン（空・遠景稜線・建物シルエット）を描画
+        if (!state.cameraActive) {
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+          skyGrad.addColorStop(0, '#091529');
+          skyGrad.addColorStop(1, '#12263f');
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, w, horizonY);
+
+          const gndGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+          gndGrad.addColorStop(0, '#0d1b2a');
+          gndGrad.addColorStop(1, '#050a12');
+          ctx.fillStyle = gndGrad;
+          ctx.fillRect(0, horizonY, w, h - horizonY);
+
+          // 疑似的な遠景シルエット（ヨー角に連動して横に流れる）
+          ctx.beginPath();
+          ctx.moveTo(0, horizonY + 4);
+          for (let x = 0; x <= w; x += 6) {
+            const relDeg = ((x / w) - 0.5) * (FOV_HALF_DEG * 2);
+            const absDeg = norm360(yaw + relDeg);
+            const r = degToRad(absDeg);
+            const ridgeH = 18 + Math.sin(r * 3) * 14 + Math.cos(r * 7) * 9 + Math.sin(r * 13) * 4;
+            ctx.lineTo(x, horizonY - ridgeH);
+          }
+          ctx.lineTo(w, horizonY + 4);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(15, 29, 48, 0.9)';
+          ctx.fill();
+        }
+
+        // 仰角 0° 水平基準線（端末の上下傾きに追従せず固定）
+        ctx.save();
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(w, horizonY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.85)';
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('0° HORIZON', 6, horizonY - 4);
+        ctx.restore();
+
+        // 中央レティクル
+        const cx = w / 2;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, horizonY);
+        ctx.lineTo(cx - 4, horizonY);
+        ctx.moveTo(cx + 4, horizonY);
+        ctx.lineTo(cx + 12, horizonY);
+        ctx.moveTo(cx, horizonY - 12);
+        ctx.lineTo(cx, horizonY - 4);
+        ctx.moveTo(cx, horizonY + 4);
+        ctx.lineTo(cx, horizonY + 12);
+        ctx.stroke();
+        ctx.restore();
+
+        // 候補点オーバーレイ描画
+        state.hitArMarkers = [];
+        const pxPerDegY = (horizonY * 0.88) / VERTICAL_HALF_FOV_DEG;
+
+        // 遮蔽点 → 可視点 → 選択点 → 最大仰角点の順で描画して視認性を高める
+        const drawOrder = [...state.candidates].sort((a, b) => {
+          const score = (c) => {
+            if (state.maxVisibleInFov && c.id === state.maxVisibleInFov.id) return 4;
+            if (state.selectedId === c.id) return 3;
+            return c.occluded ? 1 : 2;
+          };
+          return score(a) - score(b);
+        });
+
+        for (const c of drawOrder) {
+          const relDeg = diff180(c.bearing, yaw);
+          if (Math.abs(relDeg) > FOV_HALF_DEG + 4) continue;
+
+          const x = cx + (relDeg / FOV_HALF_DEG) * (w * 0.5);
+          const rawY = horizonY - c.thetaDeg * pxPerDegY;
+          const y = Math.min(Math.max(rawY, 26), h - 18);
+
+          const isMax = state.maxVisibleInFov && state.maxVisibleInFov.id === c.id;
+          const isSel = state.selectedId === c.id;
+          const isRef = state.calRefId === c.id;
+
+          // 垂直ドロップライン（基準線〜頂点）
+          ctx.save();
+          if (c.occluded) {
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+            ctx.setLineDash([2, 3]);
+          } else if (isMax) {
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+            ctx.lineWidth = 2;
+          } else {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          }
+          ctx.beginPath();
+          ctx.moveTo(x, horizonY);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // マーカー描画
+          if (isMax) {
+            const pulse = 9 + Math.sin(nowMs / 180) * 3;
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, pulse, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (c.occluded) {
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.7)';
+            ctx.beginPath();
+            ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = isSel ? '#34d399' : '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(x, y, isSel ? 5.5 : 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (isRef) {
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x - 8, y - 8, 16, 16);
+          }
+
+          // ラベル（最大・選択・非遮蔽を中心に表示）
+          if (isMax || isSel || !c.occluded || Math.abs(relDeg) < 12) {
+            const label = isMax ? `★ ${c.name}` : c.name;
+            const sub = `${c.topElev.toFixed(0)}m | Δ${c.deltaH >= 0 ? '+' : ''}${c.deltaH.toFixed(0)}m | θ${c.thetaDeg.toFixed(1)}°`;
+            ctx.font = isMax ? '700 10px "Inter", sans-serif' : '600 9px "Inter", sans-serif';
+            const tw = Math.max(ctx.measureText(label).width, 72) + 8;
+            const bx = Math.min(Math.max(x - tw / 2, 4), w - tw - 4);
+            const by = Math.max(y - 31, 4);
+
+            ctx.fillStyle = c.occluded ? 'rgba(15, 23, 42, 0.65)' : isMax ? 'rgba(69, 26, 3, 0.88)' : 'rgba(15, 23, 42, 0.84)';
+            ctx.strokeStyle = c.occluded ? 'rgba(100,116,139,0.5)' : isMax ? '#fbbf24' : isSel ? '#34d399' : 'rgba(56,189,248,0.55)';
+            ctx.lineWidth = isMax || isSel ? 1.4 : 1;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw, 24, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = c.occluded ? '#94a3b8' : isMax ? '#fde68a' : '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, bx + tw / 2, by + 10);
+
+            ctx.font = '500 8px "JetBrains Mono", monospace';
+            ctx.fillStyle = c.occluded ? '#64748b' : isMax ? '#fbbf24' : '#7dd3fc';
+            ctx.fillText(sub, bx + tw / 2, by + 20);
+          }
+
+          ctx.restore();
+          state.hitArMarkers.push({ id: c.id, x, y, r: 22 });
+        }
+      }
+
+      // ============================================================
+      // 前方レーダービュー描画（現在のヨー角が上向き δ = 0°）
+      // ============================================================
+      function renderRadarView(yaw, nowMs) {
+        const { w, h } = resizeCanvasToDisplaySize(el.radarCanvas, radarCtx);
+        const ctx = radarCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        // 前方を見やすくするため現在地を下寄りに配置
+        const cx = w / 2;
+        const cy = h * 0.86;
+        const maxR = Math.min(w * 0.46, h * 0.78);
+
+        // 背景同心円グリッド
+        const ringDistances = state.maxRangeM <= 2500
+          ? [250, 500, 1000, 1500, 2500]
+          : [500, 1000, 2000, state.maxRangeM];
+
+        ctx.save();
+        // 視界コーン (±30°)
+        const fovRad = degToRad(FOV_HALF_DEG);
+        const coneGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxR);
+        coneGrad.addColorStop(0, 'rgba(6, 182, 212, 0.28)');
+        coneGrad.addColorStop(1, 'rgba(6, 182, 212, 0.03)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, maxR, -Math.PI / 2 - fovRad, -Math.PI / 2 + fovRad);
+        ctx.closePath();
+        ctx.fill();
+
+        // 視界コーン境界線
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx - Math.sin(fovRad) * maxR, cy - Math.cos(fovRad) * maxR);
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.sin(fovRad) * maxR, cy - Math.cos(fovRad) * maxR);
+        ctx.stroke();
+
+        // 距離リング（非線形スケールに連動）
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        for (const d of ringDistances) {
+          if (d > state.maxRangeM) continue;
+          const r = scaleDistanceRatio(d) * maxR;
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, -Math.PI, 0);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+          const lbl = d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${d}m`;
+          ctx.fillText(lbl, cx, cy - r + 10);
+        }
+
+        // 中央線（δ = 0°）
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx, cy - maxR);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 候補点プロット
+        state.hitRadarMarkers = [];
+        for (const c of state.candidates) {
+          const relDeg = diff180(c.bearing, yaw);
+          // 前方±100°付近を描画
+          if (Math.abs(relDeg) > 105) continue;
+
+          const r = scaleDistanceRatio(c.distance) * maxR;
+          const rad = degToRad(relDeg);
+          const x = cx + Math.sin(rad) * r;
+          const y = cy - Math.cos(rad) * r;
+
+          const isMax = state.maxVisibleInFov && state.maxVisibleInFov.id === c.id;
+          const isSel = state.selectedId === c.id;
+          const isRef = state.calRefId === c.id;
+
+          if (isMax) {
+            const pulse = 9 + Math.sin(nowMs / 180) * 3;
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, pulse, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (c.occluded) {
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.65)';
+            ctx.beginPath();
+            ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = isSel ? '#34d399' : '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(x, y, isSel ? 5.5 : 4.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (isSel) {
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, 9, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          if (isRef) {
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x - 7, y - 7, 14, 14);
+          }
+
+          if (isMax || isSel) {
+            ctx.font = '700 9px "Inter", sans-serif';
+            ctx.fillStyle = isMax ? '#fde68a' : '#a7f3d0';
+            ctx.fillText(c.name, x, y - 10);
+          }
+
+          state.hitRadarMarkers.push({ id: c.id, x, y, r: 22 });
+        }
+
+        // 現在地マーカー
+        ctx.fillStyle = '#10b981';
+        ctx.strokeStyle = '#ecfdf5';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ============================================================
+      // HUDテキスト更新
+      // ============================================================
+      function updateHud(yaw) {
+        el.hudYaw.textContent = `${yaw.toFixed(1)}°`;
+        el.hudDir.textContent = get16Dir(yaw);
+        el.hudSensor.textContent = state.sensorMode;
+        el.hudOffset.textContent = `補正 ${state.yawOffset >= 0 ? '+' : ''}${state.yawOffset.toFixed(1)}°`;
+
+        const m = state.maxVisibleInFov;
+        if (m) {
+          el.hudMaxName.textContent = m.name;
+          el.hudMaxElev.textContent = m.topElev.toFixed(1);
+          el.hudMaxDh.textContent = `${m.deltaH >= 0 ? '+' : ''}${m.deltaH.toFixed(1)}`;
+          el.hudMaxTheta.textContent = `${m.thetaDeg >= 0 ? '+' : ''}${m.thetaDeg.toFixed(2)}`;
+        } else {
+          el.hudMaxName.textContent = '視野内に可視候補なし';
+          el.hudMaxElev.textContent = '--';
+          el.hudMaxDh.textContent = '--';
+          el.hudMaxTheta.textContent = '--';
+        }
+      }
+
+      // ============================================================
+      // タップ判定（AR & レーダー）
+      // ============================================================
+      function handleCanvasTap(canvas, markers, e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        let best = null;
+        let bestDist = Infinity;
+        for (const m of markers) {
+          const d = Math.hypot(x - m.x, y - m.y);
+          if (d <= m.r && d < bestDist) {
+            bestDist = d;
+            best = m;
+          }
+        }
+        if (best) {
+          state.selectedId = best.id;
+          updateInspectorUI();
+        }
+      }
+
+      // ============================================================
+      // スケールボタンUI反映
+      // ============================================================
+      function updateScaleButtonsUI() {
+        el.scaleBtns.forEach((btn) => {
+          const active = btn.dataset.scale === state.radarScale;
+          btn.className = active
+            ? 'scale-btn rounded px-1.5 py-1 text-[10px] font-bold bg-cyan-500/30 text-cyan-200 border border-cyan-400/60'
+            : 'scale-btn rounded px-1.5 py-1 text-[10px] font-bold text-slate-400 border border-transparent hover:text-slate-200';
+        });
+      }
+
+      // ============================================================
+      // イベントリスナー登録
+      // ============================================================
+      el.btnStart.addEventListener('click', startSensorsAndCamera);
+
+      el.yawSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        state.sensorMode = 'Manual';
+        state.smoothedRawYaw = norm360(val - state.yawOffset);
+        state.rawYaw = state.smoothedRawYaw;
+        el.sliderVal.textContent = `${val.toFixed(1)}°`;
+        updateFovMax();
+      });
+
+      el.btnCalibrate.addEventListener('click', calibrateYaw);
+      el.btnResetCal.addEventListener('click', () => {
+        state.yawOffset = 0.0;
+        state.calRefId = null;
+        updateInspectorUI();
+        showToast('ヨー角補正をリセットしました');
+      });
+
+      el.btnCloseInsp.addEventListener('click', () => {
+        state.selectedId = null;
+        updateInspectorUI();
+      });
+
+      el.btnSetRef.addEventListener('click', () => {
+        if (!state.selectedId) return;
+        state.calRefId = state.calRefId === state.selectedId ? null : state.selectedId;
+        updateInspectorUI();
+        showToast(state.calRefId ? '補正基準として指定しました' : '補正基準を解除しました');
+      });
+
+      el.btnSource.addEventListener('click', async () => {
+        if (state.dataSource === 'demo') {
+          state.dataSource = 'open-meteo';
+          el.btnSource.textContent = 'Open-Meteo';
+          showToast('Open-Meteo 標高APIを取得中...');
+          try {
+            state.candidates = await fetchOpenMeteoCandidates(state.observerLat, state.observerLon);
+            computeVisibilityAndMax();
+            showToast('Open-Meteo 標高データ反映完了');
+          } catch (err) {
+            state.dataSource = 'demo';
+            el.btnSource.textContent = 'デモ＋建物';
+            state.candidates = generateDemoCandidates(state.observerLat, state.observerLon);
+            computeVisibilityAndMax();
+            showToast('API取得失敗のためデモデータへ戻しました');
+          }
+        } else {
+          state.dataSource = 'demo';
+          el.btnSource.textContent = 'デモ＋建物';
+          state.candidates = generateDemoCandidates(state.observerLat, state.observerLon);
+          computeVisibilityAndMax();
+          showToast('デモ地形＋建物データへ切替ました');
+        }
+      });
+
+      el.btnRecalc.addEventListener('click', () => {
+        computeVisibilityAndMax();
+        showToast('遮蔽判定・可視最高点を再計算しました');
+      });
+
+      el.scaleBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.radarScale = btn.dataset.scale;
+          updateScaleButtonsUI();
+        });
+      });
+
+      el.arCanvas.addEventListener('click', (e) => handleCanvasTap(el.arCanvas, state.hitArMarkers, e));
+      el.radarCanvas.addEventListener('click', (e) => handleCanvasTap(el.radarCanvas, state.hitRadarMarkers, e));
+
+      // ============================================================
+      // 初期化 & アニメーションループ
+      // ============================================================
+      function animate(nowMs) {
+        updateFovMax();
+        const yaw = getCurrentYaw();
+        updateHud(yaw);
+        renderArView(yaw, nowMs);
+        renderRadarView(yaw, nowMs);
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        updateScaleButtonsUI();
+        state.candidates = generateDemoCandidates(state.observerLat, state.observerLon);
+        computeVisibilityAndMax();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
