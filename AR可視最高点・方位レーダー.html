@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（近傍拡充版）</title>
+<title>AR超望遠レーダー（近傍拡充・操作復旧版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -27,13 +27,18 @@
     font-size: 12px;
   }
   #app {
+    position: relative; z-index: 1;
     display: flex; flex-direction: column;
     width: 100%; height: 100vh; height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    pointer-events: auto;
+  }
+  .hud, .logbar, .inspector, .controls {
+    position: relative; z-index: 30; flex-shrink: 0; pointer-events: auto;
   }
   .hud {
     background: var(--panel); border-bottom: 1px solid var(--line);
-    padding: 5px 8px; display: flex; flex-direction: column; gap: 3px; flex-shrink: 0;
+    padding: 5px 8px; display: flex; flex-direction: column; gap: 3px;
   }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
   .yaw { font-size: 17px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
@@ -48,42 +53,47 @@
     background: #141209; border-bottom: 1px solid rgba(251, 191, 36, 0.35);
     padding: 3px 8px; font-size: 10px; color: var(--warn);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    display: flex; align-items: center; gap: 6px;
   }
   .log-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .view { position: relative; flex: 1 1 41%; min-height: 104px; border-bottom: 1px solid var(--line); background: #08131f; }
-  #camVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  .view {
+    position: relative; z-index: 1;
+    flex: 1 1 41%; min-height: 96px;
+    border-bottom: 1px solid var(--line); background: #08131f;
+  }
+  #camVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; pointer-events: none; }
   canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
   .inspector {
     display: none; background: #12263b; border-bottom: 1px solid var(--cyan);
-    padding: 4px 8px; align-items: center; gap: 6px; font-size: 11px; flex-shrink: 0;
+    padding: 4px 8px; align-items: center; gap: 6px; font-size: 11px;
   }
   .inspector.show { display: flex; }
   .insp-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .radar-ui {
-    position: absolute; top: 6px; right: 6px; z-index: 15;
-    display: flex; flex-direction: column; gap: 4px; align-items: flex-end;
+    position: absolute; top: 6px; right: 6px; z-index: 20;
+    display: flex; flex-direction: column; gap: 4px; align-items: flex-end; pointer-events: auto;
   }
   .grp { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
   .chip {
-    background: rgba(14, 28, 43, 0.94); border: 1px solid var(--line);
-    color: var(--text); border-radius: 5px; padding: 3px 6px;
-    font-size: 10px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+    background: rgba(14, 28, 43, 0.96); border: 1px solid var(--line);
+    color: var(--text); border-radius: 5px; padding: 4px 7px;
+    font-size: 10px; font-weight: 600; cursor: pointer; touch-action: manipulation; pointer-events: auto;
   }
   .chip.active { background: var(--cyan); color: #04131f; border-color: var(--cyan); }
   .controls {
     background: var(--panel); border-top: 1px solid var(--line);
-    padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; flex-shrink: 0;
+    padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
   }
   button.act {
+    position: relative; z-index: 35;
     background: var(--panel2); color: var(--text); border: 1px solid var(--line);
     border-radius: 6px; padding: 6px 8px; font-size: 11px; font-weight: 600;
-    cursor: pointer; touch-action: manipulation;
+    cursor: pointer; touch-action: manipulation; pointer-events: auto;
   }
   button.act.primary { background: var(--ok); color: #032118; border-color: var(--ok); }
   button.act.cyan { background: rgba(56, 189, 248, 0.18); color: var(--cyan); border-color: var(--cyan); }
   button.act.amber { background: rgba(251, 191, 36, 0.16); color: var(--warn); border-color: var(--warn); }
-  input[type="range"] { flex: 1; accent-color: var(--cyan); }
+  input[type="range"] { flex: 1; accent-color: var(--cyan); touch-action: pan-x; }
 </style>
 </head>
 <body>
@@ -97,7 +107,8 @@
         <span class="badge ok">仰角0°固定</span>
         <span id="curvBadge" class="badge ok" style="cursor:pointer;">曲率: ON</span>
       </div>
-      <div style="display:flex;gap:4px;">
+      <div style="display:flex;gap:4px;align-items:center;">
+        <span id="tapBadge" class="badge">TAP:0</span>
         <span id="offsetBadge" class="badge">補正 +0.0°</span>
         <span id="modeBadge" class="badge warn">基準固定</span>
         <span id="gpsBadge" class="badge">GPS: 停止</span>
@@ -161,35 +172,41 @@
 </div>
 
 <script>
-(() => {
-  const DEFAULT_ORIGIN = { lat: 34.9960, lon: 136.9600 };
-  const RE_EFF = 7430000;
-  const FOV_HALF = 28;
-  const CATALOG_REFRESH_M = 2000;
-  const AR_INTERVAL_MS = 180;
-  const RADAR_INTERVAL_MS = 120;
-  const YAW_DEADBAND_DEG = 0.4;
-  const ELEV_DEADBAND_DEG = 0.08;
+(function () {
+  var tapCount = 0;
+  document.addEventListener('pointerdown', function () {
+    tapCount++;
+    var el = document.getElementById('tapBadge');
+    if (el) el.textContent = 'TAP:' + tapCount;
+  }, true);
 
-  // 近傍（0.3km〜15km）の基準テンプレート（現在地周辺に展開＋実在近傍拠点）
-  const NEAR_TEMPLATES = [
-    { id: 'n_300_n',   name: '北側高架',     d: 320,   brg: 5,   alt: 36 },
-    { id: 'n_450_ne',  name: '近傍ビル',     d: 450,   brg: 42,  alt: 58 },
-    { id: 'n_600_e',   name: '東側送電鉄塔', d: 620,   brg: 88,  alt: 64 },
-    { id: 'n_900_se',  name: '南東丘陵',     d: 920,   brg: 132, alt: 52 },
-    { id: 'n_1100_s',  name: '南側緑地台地', d: 1150,  brg: 178, alt: 46 },
-    { id: 'n_1350_ene',name: '森岡丘陵',     d: 1350,  brg: 78,  alt: 66 },
-    { id: 'n_1800_sw', name: '南西貯水池堤', d: 1850,  brg: 225, alt: 44 },
-    { id: 'n_2400_w',  name: '西側台地',     d: 2400,  brg: 268, alt: 56 },
-    { id: 'n_3200_nw', name: '北西展望台',   d: 3200,  brg: 315, alt: 74 },
-    { id: 'n_4500_n',  name: '緒川高台',     d: 4500,  brg: 352, alt: 62 },
-    { id: 'n_6200_ne', name: '大府丘陵',     d: 6200,  brg: 28,  alt: 85 },
-    { id: 'n_8500_e',  name: '刈谷・安城台地',d: 8500, brg: 96,  alt: 72 },
-    { id: 'n_11000_se',name: '碧南臨海タワー',d: 11000, brg: 142, alt: 110 },
-    { id: 'n_14500_s', name: '半田・武豊丘陵',d: 14500, brg: 194, alt: 95 }
+  var DEFAULT_ORIGIN = { lat: 34.9960, lon: 136.9600 };
+  var RE_EFF = 7430000;
+  var FOV_HALF = 28;
+  var CATALOG_REFRESH_M = 2000;
+  var AR_INTERVAL_MS = 180;
+  var RADAR_INTERVAL_MS = 120;
+  var YAW_DEADBAND_DEG = 0.4;
+  var ELEV_DEADBAND_DEG = 0.08;
+
+  var NEAR_TEMPLATES = [
+    { id: 'n_300_n',    name: '北側高架',      d: 320,   brg: 5,   alt: 36 },
+    { id: 'n_450_ne',   name: '近傍ビル',      d: 450,   brg: 42,  alt: 58 },
+    { id: 'n_600_e',    name: '東側送電鉄塔',  d: 620,   brg: 88,  alt: 64 },
+    { id: 'n_900_se',   name: '南東丘陵',      d: 920,   brg: 132, alt: 52 },
+    { id: 'n_1100_s',   name: '南側緑地台地',  d: 1150,  brg: 178, alt: 46 },
+    { id: 'n_1350_ene', name: '森岡丘陵',      d: 1350,  brg: 78,  alt: 66 },
+    { id: 'n_1800_sw',  name: '南西貯水池堤',  d: 1850,  brg: 225, alt: 44 },
+    { id: 'n_2400_w',   name: '西側台地',      d: 2400,  brg: 268, alt: 56 },
+    { id: 'n_3200_nw',  name: '北西展望台',    d: 3200,  brg: 315, alt: 74 },
+    { id: 'n_4500_n',   name: '緒川高台',      d: 4500,  brg: 352, alt: 62 },
+    { id: 'n_6200_ne',  name: '大府丘陵',      d: 6200,  brg: 28,  alt: 85 },
+    { id: 'n_8500_e',   name: '刈谷・安城台地', d: 8500,  brg: 96,  alt: 72 },
+    { id: 'n_11000_se', name: '碧南臨海タワー', d: 11000, brg: 142, alt: 110 },
+    { id: 'n_14500_s',  name: '半田・武豊丘陵', d: 14500, brg: 194, alt: 95 }
   ];
 
-  const NATIONAL_PEAKS = [
+  var NATIONAL_PEAKS = [
     { id: 'fuji', name: '富士山', lat: 35.3606, lon: 138.7274, alt: 3776 },
     { id: 'kita', name: '北岳', lat: 35.6744, lon: 138.2381, alt: 3193 },
     { id: 'hotaka', name: '奥穂高岳', lat: 36.2892, lon: 137.6478, alt: 3190 },
@@ -213,7 +230,7 @@
     { id: 'meieki', name: '名駅ビル群', lat: 35.1709, lon: 136.8815, alt: 247 }
   ];
 
-  const state = {
+  var state = {
     lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon, acc: 25, obsH: 14,
     catOrigin: { lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon },
     rawYaw: 45, smoothYaw: 45, yawOffset: 0, src: 'manual',
@@ -225,82 +242,84 @@
     logs: [], lastArMs: 0, lastRadarMs: 0, lastRecomputeMs: 0, pendingRecompute: null
   };
 
-  const toRad = d => d * Math.PI / 180;
-  const toDeg = r => r * 180 / Math.PI;
-  const norm360 = a => ((a % 360) + 360) % 360;
-  const diffDeg = (a, b) => ((b - a + 540) % 360) - 180;
-  const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(m >= 50000 ? 0 : 1) + 'km' : Math.round(m) + 'm';
-  const heading = () => norm360(state.smoothYaw + state.yawOffset);
+  function toRad(d) { return d * Math.PI / 180; }
+  function toDeg(r) { return r * 180 / Math.PI; }
+  function norm360(a) { return ((a % 360) + 360) % 360; }
+  function diffDeg(a, b) { return ((b - a + 540) % 360) - 180; }
+  function fmtDist(m) { return m >= 1000 ? (m / 1000).toFixed(m >= 50000 ? 0 : 1) + 'km' : Math.round(m) + 'm'; }
+  function heading() { return norm360(state.smoothYaw + state.yawOffset); }
 
   function log(msg) {
-    const line = `[${new Date().toTimeString().slice(0, 8)}] ${msg}`;
+    var line = '[' + new Date().toTimeString().slice(0, 8) + '] ' + msg;
     state.logs.unshift(line);
     if (state.logs.length > 40) state.logs.pop();
-    document.getElementById('logMsg').textContent = line;
+    var el = document.getElementById('logMsg');
+    if (el) el.textContent = line;
   }
+  window.onerror = function (m, s, l) { log('ERR: ' + m + ' @' + l); };
+
   function setBadge(id, text, cls) {
-    const el = document.getElementById(id);
+    var el = document.getElementById(id);
+    if (!el) return;
     el.textContent = text;
     el.className = 'badge ' + cls;
   }
 
   function distM(lat1, lon1, lat2, lon2) {
-    const R = 6371000, dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    var R = 6371000, dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
   function bearing(lat1, lon1, lat2, lon2) {
-    const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
-    const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+    var y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+    var x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
     return norm360(toDeg(Math.atan2(y, x)));
   }
   function offsetLatLon(lat, lon, dM, brg) {
-    const R = 6371000, b = toRad(brg), d = dM / R;
-    const lat1 = toRad(lat), lon1 = toRad(lon);
-    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
-    const lon2 = lon1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+    var R = 6371000, b = toRad(brg), d = dM / R;
+    var lat1 = toRad(lat), lon1 = toRad(lon);
+    var lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
+    var lon2 = lon1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
     return { lat: toDeg(lat2), lon: toDeg(lon2) };
   }
 
-  function rebuildCatalog(force = false) {
-    const moved = distM(state.catOrigin.lat, state.catOrigin.lon, state.lat, state.lon);
+  function rebuildCatalog(force) {
+    var moved = distM(state.catOrigin.lat, state.catOrigin.lon, state.lat, state.lon);
     if (!force && state.candidates.length > 0 && moved < CATALOG_REFRESH_M) return;
-    const near = NEAR_TEMPLATES.map(x => ({
-      id: x.id,
-      name: x.name,
-      ...offsetLatLon(state.lat, state.lon, x.d, x.brg),
-      alt: x.alt
-    }));
+    var near = NEAR_TEMPLATES.map(function (x) {
+      var pt = offsetLatLon(state.lat, state.lon, x.d, x.brg);
+      return { id: x.id, name: x.name, lat: pt.lat, lon: pt.lon, alt: x.alt };
+    });
     state.catOrigin = { lat: state.lat, lon: state.lon };
-    state.candidates = [...near, ...NATIONAL_PEAKS];
+    state.candidates = near.concat(NATIONAL_PEAKS);
   }
 
-  function recompute(force = false) {
-    const now = performance.now();
+  function recompute(force) {
+    var now = performance.now();
     if (!force && now - state.lastRecomputeMs < 400) {
       clearTimeout(state.pendingRecompute);
-      state.pendingRecompute = setTimeout(() => recompute(true), 400);
+      state.pendingRecompute = setTimeout(function () { recompute(true); }, 400);
       return;
     }
     state.lastRecomputeMs = now;
     rebuildCatalog(force);
 
-    const list = state.candidates.map(p => {
-      const d = Math.max(1, distM(state.lat, state.lon, p.lat, p.lon));
-      const az = bearing(state.lat, state.lon, p.lat, p.lon);
-      const drop = state.curvatureOn ? (d * d) / (2 * RE_EFF) : 0;
-      const dh = p.alt - state.obsH;
-      const rawElev = toDeg(Math.atan2(dh - drop, d));
-      const prev = state.smoothElev[p.id];
-      const elev = (typeof prev === 'number' && Math.abs(rawElev - prev) < ELEV_DEADBAND_DEG)
+    var list = state.candidates.map(function (p) {
+      var d = Math.max(1, distM(state.lat, state.lon, p.lat, p.lon));
+      var az = bearing(state.lat, state.lon, p.lat, p.lon);
+      var drop = state.curvatureOn ? (d * d) / (2 * RE_EFF) : 0;
+      var dh = p.alt - state.obsH;
+      var rawElev = toDeg(Math.atan2(dh - drop, d));
+      var prev = state.smoothElev[p.id];
+      var elev = (typeof prev === 'number' && Math.abs(rawElev - prev) < ELEV_DEADBAND_DEG)
         ? prev
         : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
       state.smoothElev[p.id] = elev;
-      return { ...p, d, az, drop, dh, elev, occluded: false };
-    }).sort((a, b) => a.d - b.d);
+      return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
+    }).sort(function (a, b) { return a.d - b.d; });
 
-    for (let i = 0; i < list.length; i++) {
-      for (let j = 0; j < i; j++) {
+    for (var i = 0; i < list.length; i++) {
+      for (var j = 0; j < i; j++) {
         if (Math.abs(diffDeg(list[j].az, list[i].az)) <= 4 && list[j].elev >= list[i].elev) {
           list[i].occluded = true;
           break;
@@ -314,9 +333,9 @@
   }
 
   function updatePeak() {
-    const h = heading();
-    let best = null;
-    for (const c of state.computed) {
+    var h = heading(), best = null;
+    for (var i = 0; i < state.computed.length; i++) {
+      var c = state.computed[i];
       if (!c.occluded && c.d <= state.maxRange && Math.abs(diffDeg(h, c.az)) <= FOV_HALF) {
         if (!best || c.elev > best.elev) best = c;
       }
@@ -325,23 +344,23 @@
   }
 
   function headingFromMatrix(alpha, beta, gamma) {
-    const x = toRad(beta || 0), y = toRad(gamma || 0), z = toRad(alpha || 0);
-    const cX = Math.cos(x), sX = Math.sin(x), cY = Math.cos(y), sY = Math.sin(y), cZ = Math.cos(z), sZ = Math.sin(z);
-    const vx = -cZ * sY - sZ * sX * cY;
-    const vy = -sZ * sY + cZ * sX * cY;
+    var x = toRad(beta || 0), y = toRad(gamma || 0), z = toRad(alpha || 0);
+    var cX = Math.cos(x), sX = Math.sin(x), cY = Math.cos(y), sY = Math.sin(y), cZ = Math.cos(z), sZ = Math.sin(z);
+    var vx = -cZ * sY - sZ * sX * cY;
+    var vy = -sZ * sY + cZ * sX * cY;
     return Math.hypot(vx, vy) < 1e-4 ? norm360(360 - (alpha || 0)) : norm360(toDeg(Math.atan2(vx, vy)));
   }
 
   function onOrientation(e, isAbs) {
     state.oriCount++;
-    const wk = (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) ? e.webkitCompassHeading : null;
-    let raw = null, mode = 'matrix';
+    var wk = (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) ? e.webkitCompassHeading : null;
+    var raw = null, mode = 'matrix';
     if (wk !== null) { raw = wk; mode = 'compass'; }
     else if (e.alpha != null) { raw = headingFromMatrix(e.alpha, e.beta, e.gamma); mode = isAbs ? 'abs-matrix' : 'matrix'; }
     if (raw !== null) {
       state.src = mode;
       state.rawYaw = raw;
-      const d = diffDeg(state.smoothYaw, raw);
+      var d = diffDeg(state.smoothYaw, raw);
       if (Math.abs(d) >= YAW_DEADBAND_DEG) {
         state.smoothYaw = norm360(state.smoothYaw + d * 0.16);
         updatePeak();
@@ -352,8 +371,8 @@
   function bindOrientation() {
     if (state.oriBound) return;
     state.oriBound = true;
-    window.addEventListener('deviceorientation', e => onOrientation(e, false), true);
-    window.addEventListener('deviceorientationabsolute', e => onOrientation(e, true), true);
+    window.addEventListener('deviceorientation', function (e) { onOrientation(e, false); }, true);
+    window.addEventListener('deviceorientationabsolute', function (e) { onOrientation(e, true); }, true);
   }
 
   function stopGps(reason) {
@@ -368,36 +387,43 @@
     if (reason) log(reason);
   }
 
-  const arC = document.getElementById('arCanvas'), arX = arC.getContext('2d');
-  const rdC = document.getElementById('radarCanvas'), rdX = rdC.getContext('2d');
-  const arHits = [], rdHits = [];
+  var arC = document.getElementById('arCanvas'), arX = arC.getContext('2d');
+  var rdC = document.getElementById('radarCanvas'), rdX = rdC.getContext('2d');
+  var arHits = [], rdHits = [];
 
   function fit(c) {
-    const r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, (r.width * dpr) | 0), h = Math.max(1, (r.height * dpr) | 0);
+    var r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(1, (r.width * dpr) | 0), h = Math.max(1, (r.height * dpr) | 0);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    return { w: r.width, h: r.height, dpr };
+    return { w: r.width, h: r.height, dpr: dpr };
+  }
+
+  function findById(id) {
+    for (var i = 0; i < state.computed.length; i++) {
+      if (state.computed[i].id === id) return state.computed[i];
+    }
+    return null;
   }
 
   function renderHudAndInspector() {
-    const h = heading();
-    const dirs = ['北','北北東','北東','東北東','東','東南東','南東','南南東','南','南南西','南西','西南西','西','西北西','北西','北北西'];
+    var h = heading();
+    var dirs = ['北','北北東','北東','東北東','東','東南東','南東','南南東','南','南南西','南西','西南西','西','西北西','北西','北北西'];
     document.getElementById('yawDisp').textContent = String(Math.round(h)).padStart(3, '0') + '°';
     document.getElementById('dirDisp').textContent = dirs[Math.round(h / 22.5) % 16];
     document.getElementById('srcBadge').textContent = state.src;
-    document.getElementById('offsetBadge').textContent = `補正 ${state.yawOffset >= 0 ? '+' : ''}${state.yawOffset.toFixed(1)}°`;
-    document.getElementById('posInfo').textContent = `${state.lat.toFixed(4)}, ${state.lon.toFixed(4)}`;
-    document.getElementById('metaTxt').textContent = `±${Math.round(state.acc)}m / ${state.gpsCount}回 / ORI:${state.oriCount}`;
+    document.getElementById('offsetBadge').textContent = '補正 ' + (state.yawOffset >= 0 ? '+' : '') + state.yawOffset.toFixed(1) + '°';
+    document.getElementById('posInfo').textContent = state.lat.toFixed(4) + ', ' + state.lon.toFixed(4);
+    document.getElementById('metaTxt').textContent = '±' + Math.round(state.acc) + 'm / ' + state.gpsCount + '回 / ORI:' + state.oriCount;
     document.getElementById('peakInfo').textContent = state.fovPeak
-      ? `最高: ${state.fovPeak.name} (${fmtDist(state.fovPeak.d)}, θ=${state.fovPeak.elev.toFixed(2)}°)`
+      ? '最高: ' + state.fovPeak.name + ' (' + fmtDist(state.fovPeak.d) + ', θ=' + state.fovPeak.elev.toFixed(2) + '°)'
       : '視野内可視最高点: なし';
 
-    const insp = document.getElementById('inspector');
-    const sel = state.computed.find(c => c.id === state.selectedId);
+    var insp = document.getElementById('inspector');
+    var sel = findById(state.selectedId);
     if (sel) {
       insp.classList.add('show');
       document.getElementById('inspTxt').textContent =
-        `${sel.name} | ${fmtDist(sel.d)} | Az${Math.round(sel.az)}° | ${sel.alt}m | 補正-${Math.round(sel.drop)}m | θ=${sel.elev.toFixed(2)}° | ${sel.occluded ? '遮蔽' : '可視'}`;
+        sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | 補正-' + Math.round(sel.drop) + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
       document.getElementById('btnRef').textContent = state.refId === sel.id ? '基準解除' : '補正基準';
     } else {
       insp.classList.remove('show');
@@ -405,35 +431,15 @@
   }
 
   function renderAr() {
-    const h = heading();
-    const a = fit(arC);
+    var h = heading(), a = fit(arC);
     arX.save(); arX.scale(a.dpr, a.dpr);
-    const vid = document.getElementById('camVideo');
-    const hasCam = vid.style.display === 'block' && vid.readyState >= 2;
+    var vid = document.getElementById('camVideo');
+    var hasCam = vid.style.display === 'block' && vid.readyState >= 2;
     if (!hasCam) {
-      const g = arX.createLinearGradient(0, 0, 0, a.h);
+      var g = arX.createLinearGradient(0, 0, 0, a.h);
       g.addColorStop(0, '#08182a'); g.addColorStop(0.58, '#13304e'); g.addColorStop(1, '#060d15');
       arX.fillStyle = g; arX.fillRect(0, 0, a.w, a.h);
     } else {
       arX.clearRect(0, 0, a.w, a.h);
     }
-    const hy = a.h * 0.58;
-    arX.strokeStyle = 'rgba(52,211,153,0.6)'; arX.setLineDash([4, 4]);
-    arX.beginPath(); arX.moveTo(0, hy); arX.lineTo(a.w, hy); arX.stroke(); arX.setLineDash([]);
-    arHits.length = 0;
-    for (const c of state.computed) {
-      if (c.d > state.maxRange) continue;
-      const d = diffDeg(h, c.az);
-      if (Math.abs(d) > FOV_HALF) continue;
-      const x = a.w / 2 + (d / FOV_HALF) * (a.w / 2);
-      const y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (a.h * 0.42);
-      const isPeak = state.fovPeak && state.fovPeak.id === c.id;
-      const isSel = state.selectedId === c.id;
-      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
-      arX.beginPath(); arX.arc(x, y, isPeak ? 6 : 4, 0, Math.PI * 2); arX.fill();
-      if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke(); }
-      arX.font = '10px sans-serif'; arX.textAlign = 'center';
-      arX.fillText(`${c.name} ${fmtDist(c.d)}`, x, y - 8);
-      arHits.push({ id: c.id, x, y, r: 22 });
-    }
-  
+    var hy 
