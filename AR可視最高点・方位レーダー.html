@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（近傍拡充・操作復旧版）</title>
+<title>AR超望遠レーダー（停止回避・最終版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -31,7 +31,6 @@
     display: flex; flex-direction: column;
     width: 100%; height: 100vh; height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    pointer-events: auto;
   }
   .hud, .logbar, .inspector, .controls {
     position: relative; z-index: 30; flex-shrink: 0; pointer-events: auto;
@@ -105,7 +104,7 @@
         <span id="dirDisp" style="font-weight:700;">北東</span>
         <span id="srcBadge" class="badge">manual</span>
         <span class="badge ok">仰角0°固定</span>
-        <span id="curvBadge" class="badge ok" style="cursor:pointer;">曲率: ON</span>
+        <span id="curvBadge" class="badge ok" style="cursor:pointer;" onclick="RadarFinal.toggleCurv()">曲率: ON</span>
       </div>
       <div style="display:flex;gap:4px;align-items:center;">
         <span id="tapBadge" class="badge">TAP:0</span>
@@ -115,15 +114,15 @@
       </div>
     </div>
     <div class="row" style="font-size:11px;color:var(--warn);">
-      <span id="peakInfo">視野内可視最高点: 算出中...</span>
+      <span id="peakInfo">視野内可視最高点: 初期化中</span>
       <span id="posInfo">34.9960, 136.9600</span>
     </div>
   </div>
 
   <div class="logbar">
     <span id="metaTxt">±25m / 0回 / ORI:0</span>
-    <span id="logMsg" class="log-msg">起動完了</span>
-    <button type="button" id="btnCopy" class="chip">コピー</button>
+    <span id="logMsg" class="log-msg">起動準備中</span>
+    <button type="button" id="btnCopy" class="chip" onclick="RadarFinal.copyLogs()">コピー</button>
   </div>
 
   <div class="view">
@@ -133,40 +132,40 @@
 
   <div id="inspector" class="inspector">
     <div id="inspTxt" class="insp-txt"></div>
-    <button type="button" id="btnRef" class="chip">補正基準</button>
-    <button type="button" id="btnClearSel" class="chip">×</button>
+    <button type="button" id="btnRef" class="chip" onclick="RadarFinal.toggleRef()">補正基準</button>
+    <button type="button" id="btnClearSel" class="chip" onclick="RadarFinal.clearSel()">×</button>
   </div>
 
   <div class="view" style="border-bottom:none;">
     <canvas id="radarCanvas"></canvas>
     <div class="radar-ui">
       <div class="grp" id="scaleGrp">
-        <button type="button" class="chip active" data-scale="sqrt">√</button>
-        <button type="button" class="chip" data-scale="cbrt">∛</button>
-        <button type="button" class="chip" data-scale="linear">等倍</button>
+        <button type="button" class="chip active" data-scale="sqrt" onclick="RadarFinal.setScale('sqrt',this)">√</button>
+        <button type="button" class="chip" data-scale="cbrt" onclick="RadarFinal.setScale('cbrt',this)">∛</button>
+        <button type="button" class="chip" data-scale="linear" onclick="RadarFinal.setScale('linear',this)">等倍</button>
       </div>
       <div class="grp" id="rangeGrp">
-        <button type="button" class="chip" data-range="2000">2km</button>
-        <button type="button" class="chip" data-range="10000">10km</button>
-        <button type="button" class="chip" data-range="100000">100km</button>
-        <button type="button" class="chip" data-range="200000">200km</button>
-        <button type="button" class="chip active" data-range="350000">350km</button>
+        <button type="button" class="chip" data-range="2000" onclick="RadarFinal.setRange(2000,this)">2km</button>
+        <button type="button" class="chip" data-range="10000" onclick="RadarFinal.setRange(10000,this)">10km</button>
+        <button type="button" class="chip" data-range="100000" onclick="RadarFinal.setRange(100000,this)">100km</button>
+        <button type="button" class="chip" data-range="200000" onclick="RadarFinal.setRange(200000,this)">200km</button>
+        <button type="button" class="chip active" data-range="350000" onclick="RadarFinal.setRange(350000,this)">350km</button>
       </div>
     </div>
   </div>
 
   <div class="controls">
     <div class="row" style="justify-content:flex-start;">
-      <button type="button" id="btnCam" class="act">カメラ</button>
-      <button type="button" id="btnOri" class="act cyan">方位許可</button>
-      <button type="button" id="btnGps" class="act primary">GPS開始</button>
-      <button type="button" id="btnStopGps" class="act">GPS停止</button>
-      <button type="button" id="btnCalib" class="act amber">補正</button>
-      <button type="button" id="btnResetCalib" class="act">解除</button>
+      <button type="button" id="btnCam" class="act" onclick="RadarFinal.toggleCam()">カメラ</button>
+      <button type="button" id="btnOri" class="act cyan" onclick="RadarFinal.requestOri()">方位許可</button>
+      <button type="button" id="btnGps" class="act primary" onclick="RadarFinal.startGps()">GPS開始</button>
+      <button type="button" id="btnStopGps" class="act" onclick="RadarFinal.stopGps('GPS監視を停止')">GPS停止</button>
+      <button type="button" id="btnCalib" class="act amber" onclick="RadarFinal.calibrate()">補正</button>
+      <button type="button" id="btnResetCalib" class="act" onclick="RadarFinal.resetCalib()">解除</button>
     </div>
     <div class="row">
       <span style="font-size:10px;color:var(--muted);">方位</span>
-      <input id="yawSlider" type="range" min="0" max="359" value="45" />
+      <input id="yawSlider" type="range" min="0" max="359" value="45" oninput="RadarFinal.setYaw(this.value)" />
     </div>
   </div>
 </div>
@@ -242,6 +241,9 @@
     logs: [], lastArMs: 0, lastRadarMs: 0, lastRecomputeMs: 0, pendingRecompute: null
   };
 
+  function nowMs() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
   function toRad(d) { return d * Math.PI / 180; }
   function toDeg(r) { return r * 180 / Math.PI; }
   function norm360(a) { return ((a % 360) + 360) % 360; }
@@ -295,41 +297,45 @@
   }
 
   function recompute(force) {
-    var now = performance.now();
-    if (!force && now - state.lastRecomputeMs < 400) {
-      clearTimeout(state.pendingRecompute);
-      state.pendingRecompute = setTimeout(function () { recompute(true); }, 400);
-      return;
-    }
-    state.lastRecomputeMs = now;
-    rebuildCatalog(force);
+    try {
+      var t = nowMs();
+      if (!force && state.computed.length > 0 && t - state.lastRecomputeMs < 400) {
+        clearTimeout(state.pendingRecompute);
+        state.pendingRecompute = setTimeout(function () { recompute(true); }, 400);
+        return;
+      }
+      state.lastRecomputeMs = t;
+      rebuildCatalog(force);
 
-    var list = state.candidates.map(function (p) {
-      var d = Math.max(1, distM(state.lat, state.lon, p.lat, p.lon));
-      var az = bearing(state.lat, state.lon, p.lat, p.lon);
-      var drop = state.curvatureOn ? (d * d) / (2 * RE_EFF) : 0;
-      var dh = p.alt - state.obsH;
-      var rawElev = toDeg(Math.atan2(dh - drop, d));
-      var prev = state.smoothElev[p.id];
-      var elev = (typeof prev === 'number' && Math.abs(rawElev - prev) < ELEV_DEADBAND_DEG)
-        ? prev
-        : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
-      state.smoothElev[p.id] = elev;
-      return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
-    }).sort(function (a, b) { return a.d - b.d; });
+      var list = state.candidates.map(function (p) {
+        var d = Math.max(1, distM(state.lat, state.lon, p.lat, p.lon));
+        var az = bearing(state.lat, state.lon, p.lat, p.lon);
+        var drop = state.curvatureOn ? (d * d) / (2 * RE_EFF) : 0;
+        var dh = p.alt - state.obsH;
+        var rawElev = toDeg(Math.atan2(dh - drop, d));
+        var prev = state.smoothElev[p.id];
+        var elev = (typeof prev === 'number' && Math.abs(rawElev - prev) < ELEV_DEADBAND_DEG)
+          ? prev
+          : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
+        state.smoothElev[p.id] = elev;
+        return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
+      }).sort(function (a, b) { return a.d - b.d; });
 
-    for (var i = 0; i < list.length; i++) {
-      for (var j = 0; j < i; j++) {
-        if (Math.abs(diffDeg(list[j].az, list[i].az)) <= 4 && list[j].elev >= list[i].elev) {
-          list[i].occluded = true;
-          break;
+      for (var i = 0; i < list.length; i++) {
+        for (var j = 0; j < i; j++) {
+          if (Math.abs(diffDeg(list[j].az, list[i].az)) <= 4 && list[j].elev >= list[i].elev) {
+            list[i].occluded = true;
+            break;
+          }
         }
       }
+      state.computed = list;
+      updatePeak();
+      state.lastArMs = 0;
+      state.lastRadarMs = 0;
+    } catch (e) {
+      log('recompute ERR: ' + (e && e.message ? e.message : e));
     }
-    state.computed = list;
-    updatePeak();
-    state.lastArMs = 0;
-    state.lastRadarMs = 0;
   }
 
   function updatePeak() {
@@ -373,18 +379,6 @@
     state.oriBound = true;
     window.addEventListener('deviceorientation', function (e) { onOrientation(e, false); }, true);
     window.addEventListener('deviceorientationabsolute', function (e) { onOrientation(e, true); }, true);
-  }
-
-  function stopGps(reason) {
-    state.gpsFollow = false;
-    if (state.watchId !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(state.watchId);
-      state.watchId = null;
-    }
-    clearTimeout(state.gpsTimer);
-    setBadge('gpsBadge', 'GPS: 停止', '');
-    setBadge('modeBadge', '基準固定', 'warn');
-    if (reason) log(reason);
   }
 
   var arC = document.getElementById('arCanvas'), arX = arC.getContext('2d');
@@ -442,4 +436,227 @@
     } else {
       arX.clearRect(0, 0, a.w, a.h);
     }
-    var hy 
+    var hy = a.h * 0.58;
+    arX.strokeStyle = 'rgba(52,211,153,0.6)'; arX.setLineDash([4, 4]);
+    arX.beginPath(); arX.moveTo(0, hy); arX.lineTo(a.w, hy); arX.stroke(); arX.setLineDash([]);
+    arHits.length = 0;
+    for (var i = 0; i < state.computed.length; i++) {
+      var c = state.computed[i];
+      if (c.d > state.maxRange) continue;
+      var d = diffDeg(h, c.az);
+      if (Math.abs(d) > FOV_HALF) continue;
+      var x = a.w / 2 + (d / FOV_HALF) * (a.w / 2);
+      var y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (a.h * 0.42);
+      var isPeak = state.fovPeak && state.fovPeak.id === c.id;
+      var isSel = state.selectedId === c.id;
+      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
+      arX.beginPath(); arX.arc(x, y, isPeak ? 6 : 4, 0, Math.PI * 2); arX.fill();
+      if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke(); }
+      arX.font = '10px sans-serif'; arX.textAlign = 'center';
+      arX.fillText(c.name + ' ' + fmtDist(c.d), x, y - 8);
+      arHits.push({ id: c.id, x: x, y: y, r: 22 });
+    }
+    arX.restore();
+  }
+
+  function renderRadar() {
+    var h = heading(), r = fit(rdC);
+    rdX.save(); rdX.scale(r.dpr, r.dpr);
+    rdX.fillStyle = '#060f18'; rdX.fillRect(0, 0, r.w, r.h);
+    var cx = r.w / 2, cy = r.h * 0.84, maxR = Math.min(r.w * 0.45, r.h * 0.74);
+    rdX.strokeStyle = 'rgba(125,211,252,0.22)'; rdX.fillStyle = '#8ea6be'; rdX.font = '9px sans-serif'; rdX.textAlign = 'left';
+    var fs = [0.25, 0.5, 0.75, 1];
+    for (var k = 0; k < fs.length; k++) {
+      var f = fs[k], rad = maxR * f;
+      var realD = state.scale === 'sqrt' ? state.maxRange * f * f : state.scale === 'cbrt' ? state.maxRange * f * f * f : state.maxRange * f;
+      rdX.beginPath(); rdX.arc(cx, cy, rad, Math.PI, Math.PI * 2); rdX.stroke();
+      rdX.fillText(fmtDist(realD), cx + 4, cy - rad + 10);
+    }
+    rdX.fillStyle = 'rgba(56,189,248,0.10)';
+    rdX.beginPath(); rdX.moveTo(cx, cy); rdX.arc(cx, cy, maxR, -Math.PI / 2 - toRad(FOV_HALF), -Math.PI / 2 + toRad(FOV_HALF)); rdX.closePath(); rdX.fill();
+
+    rdHits.length = 0;
+    for (var i = 0; i < state.computed.length; i++) {
+      var c = state.computed[i];
+      if (c.d > state.maxRange) continue;
+      var rn = state.scale === 'sqrt' ? Math.sqrt(c.d / state.maxRange) : state.scale === 'cbrt' ? Math.cbrt(c.d / state.maxRange) : c.d / state.maxRange;
+      var ang = -Math.PI / 2 + toRad(diffDeg(h, c.az));
+      var x = cx + Math.cos(ang) * rn * maxR, y = cy + Math.sin(ang) * rn * maxR;
+      var isPeak = state.fovPeak && state.fovPeak.id === c.id;
+      var isSel = state.selectedId === c.id;
+      var isRef = state.refId === c.id;
+      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
+      rdX.beginPath(); rdX.arc(x, y, isPeak ? 6 : 4.2, 0, Math.PI * 2); rdX.fill();
+      if (isSel) { rdX.strokeStyle = '#fff'; rdX.lineWidth = 2; rdX.beginPath(); rdX.arc(x, y, 10, 0, Math.PI * 2); rdX.stroke(); }
+      if (isRef) { rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.5; rdX.beginPath(); rdX.arc(x, y, 13, 0, Math.PI * 2); rdX.stroke(); }
+      rdX.font = isSel ? 'bold 10px sans-serif' : '9px sans-serif';
+      rdX.textAlign = 'center';
+      rdX.fillText(c.name, x, y - 8);
+      rdHits.push({ id: c.id, x: x, y: y, r: 24 });
+    }
+    rdX.fillStyle = '#34d399'; rdX.beginPath(); rdX.arc(cx, cy, 4.5, 0, Math.PI * 2); rdX.fill();
+    rdX.restore();
+  }
+
+  function bindHit(canvas, hits) {
+    canvas.addEventListener('pointerdown', function (e) {
+      var rect = canvas.getBoundingClientRect();
+      var px = e.clientX - rect.left, py = e.clientY - rect.top;
+      var pick = null, best = Infinity;
+      for (var i = 0; i < hits.length; i++) {
+        var t = hits[i], d = Math.hypot(t.x - px, t.y - py);
+        if (d <= t.r && d < best) { best = d; pick = t; }
+      }
+      if (pick) {
+        state.selectedId = pick.id;
+        renderHudAndInspector();
+        state.lastArMs = 0; state.lastRadarMs = 0;
+        var found = findById(pick.id);
+        log('選択: ' + (found ? found.name : pick.id));
+      }
+    });
+  }
+  bindHit(arC, arHits);
+  bindHit(rdC, rdHits);
+
+  window.RadarFinal = {
+    toggleCam: function () {
+      var vid = document.getElementById('camVideo');
+      if (state.camStream) {
+        state.camStream.getTracks().forEach(function (t) { t.stop(); });
+        state.camStream = null; vid.style.display = 'none';
+        log('カメラ停止'); return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { log('カメラ非対応'); return; }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        .then(function (s) { state.camStream = s; vid.srcObject = s; vid.style.display = 'block'; log('背面カメラ起動'); })
+        .catch(function (e) { log('カメラ不可: ' + (e && e.message ? e.message : e)); });
+    },
+    requestOri: function () {
+      var DOE = window.DeviceOrientationEvent;
+      if (!DOE) { log('DeviceOrientationEvent 非対応'); return; }
+      if (typeof DOE.requestPermission === 'function') {
+        DOE.requestPermission().then(function (r) {
+          if (r === 'granted') { bindOrientation(); setBadge('oriBadge', 'ORI', 'ok'); log('方位センサー許可済'); }
+          else log('方位許可が拒否されました');
+        }).catch(function (e) { log('方位許可ERR: ' + e); });
+      } else {
+        bindOrientation(); setBadge('oriBadge', 'ORI', 'ok'); log('方位センサー登録完了');
+      }
+    },
+    startGps: function () {
+      if (!navigator.geolocation) { log('geolocation 非対応'); return; }
+      RadarFinal.stopGps();
+      state.gpsFollow = true;
+      setBadge('modeBadge', 'GPS追従', 'ok');
+      setBadge('gpsBadge', 'GPS: 要求中', 'warn');
+      clearTimeout(state.gpsTimer);
+      state.gpsTimer = setTimeout(function () {
+        if (state.gpsFollow && state.gpsCount === 0) { setBadge('gpsBadge', 'GPS: 応答なし', 'warn'); log('GPS応答なし'); }
+      }, 7000);
+      var onOk = function (pos) {
+        if (!state.gpsFollow) return;
+        clearTimeout(state.gpsTimer);
+        state.gpsCount++;
+        state.lat = pos.coords.latitude; state.lon = pos.coords.longitude;
+        state.acc = pos.coords.accuracy || state.acc;
+        setBadge('gpsBadge', 'GPS: OK', 'ok');
+        log('GPS追従 #' + state.gpsCount + ': ' + state.lat.toFixed(4) + ', ' + state.lon.toFixed(4));
+        recompute(true);
+      };
+      var onErr = function (err) {
+        clearTimeout(state.gpsTimer);
+        setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err');
+        log('GPS失敗: ' + err.message);
+      };
+      navigator.geolocation.getCurrentPosition(onOk, onErr, { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 });
+      state.watchId = navigator.geolocation.watchPosition(onOk, onErr, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
+    },
+    stopGps: function (reason) {
+      state.gpsFollow = false;
+      if (state.watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(state.watchId);
+        state.watchId = null;
+      }
+      clearTimeout(state.gpsTimer);
+      setBadge('gpsBadge', 'GPS: 停止', '');
+      setBadge('modeBadge', '基準固定', 'warn');
+      if (reason) log(reason);
+    },
+    calibrate: function () {
+      var target = findById(state.refId) || findById(state.selectedId) || state.fovPeak || state.computed[0];
+      if (!target) return;
+      state.yawOffset = diffDeg(state.smoothYaw, target.az);
+      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
+      log('補正基準: ' + target.name + ' (' + state.yawOffset.toFixed(1) + '°)');
+    },
+    resetCalib: function () {
+      state.yawOffset = 0; state.refId = null;
+      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
+      log('補正を解除');
+    },
+    toggleCurv: function () {
+      state.curvatureOn = !state.curvatureOn;
+      setBadge('curvBadge', '曲率: ' + (state.curvatureOn ? 'ON' : 'OFF'), state.curvatureOn ? 'ok' : 'warn');
+      recompute(true);
+    },
+    toggleRef: function () {
+      if (!state.selectedId) return;
+      state.refId = state.refId === state.selectedId ? null : state.selectedId;
+      renderHudAndInspector(); state.lastRadarMs = 0;
+    },
+    clearSel: function () {
+      state.selectedId = null; renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0;
+    },
+    copyLogs: function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(state.logs.join('\n')).then(function () { log('ログをコピーしました'); });
+      }
+    },
+    setYaw: function (v) {
+      state.src = 'manual';
+      state.rawYaw = state.smoothYaw = norm360(Number(v));
+      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
+    },
+    setScale: function (s, btn) {
+      document.querySelectorAll('#scaleGrp .chip').forEach(function (x) { x.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      state.scale = s; state.lastRadarMs = 0;
+    },
+    setRange: function (r, btn) {
+      document.querySelectorAll('#rangeGrp .chip').forEach(function (x) { x.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      state.maxRange = Number(r);
+      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
+    }
+  };
+
+  window.addEventListener('resize', function () { state.lastArMs = 0; state.lastRadarMs = 0; });
+
+  recompute(true);
+  renderHudAndInspector();
+  renderAr();
+  renderRadar();
+  log('起動完了（近傍14拠点＋全国山岳）');
+
+  function loop(t) {
+    try {
+      if (t - state.lastArMs >= AR_INTERVAL_MS) {
+        state.lastArMs = t;
+        renderHudAndInspector();
+        renderAr();
+      }
+      if (t - state.lastRadarMs >= RADAR_INTERVAL_MS) {
+        state.lastRadarMs = t;
+        renderRadar();
+      }
+    } catch (e) {
+      log('loop ERR: ' + (e && e.message ? e.message : e));
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
