@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（停止回避・最終版）</title>
+<title>AR超望遠レーダー（全国山岳拡充版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -205,28 +205,107 @@
     { id: 'n_14500_s',  name: '半田・武豊丘陵', d: 14500, brg: 194, alt: 95 }
   ];
 
+  // 全国主要山岳カタログ（北海道〜九州・日本百名山中心＋都市高層拠点）
   var NATIONAL_PEAKS = [
-    { id: 'fuji', name: '富士山', lat: 35.3606, lon: 138.7274, alt: 3776 },
-    { id: 'kita', name: '北岳', lat: 35.6744, lon: 138.2381, alt: 3193 },
-    { id: 'hotaka', name: '奥穂高岳', lat: 36.2892, lon: 137.6478, alt: 3190 },
-    { id: 'aino', name: '間ノ岳', lat: 35.6461, lon: 138.2278, alt: 3190 },
-    { id: 'yari', name: '槍ヶ岳', lat: 36.3419, lon: 137.6478, alt: 3180 },
-    { id: 'ontake', name: '御嶽山', lat: 35.8928, lon: 137.4806, alt: 3067 },
-    { id: 'shiomi', name: '塩見岳', lat: 35.5739, lon: 138.1819, alt: 3052 },
-    { id: 'norikura', name: '乗鞍岳', lat: 36.1064, lon: 137.5536, alt: 3026 },
-    { id: 'tateyama', name: '立山', lat: 36.5747, lon: 137.6211, alt: 3003 },
-    { id: 'yatsu', name: '赤岳', lat: 35.9708, lon: 138.3703, alt: 2899 },
-    { id: 'hakusan', name: '白山', lat: 36.1550, lon: 136.7714, alt: 2702 },
-    { id: 'asama', name: '浅間山', lat: 36.4064, lon: 138.5236, alt: 2568 },
-    { id: 'ena', name: '恵那山', lat: 35.4414, lon: 137.5997, alt: 2191 },
-    { id: 'ishizuchi', name: '石鎚山', lat: 33.7675, lon: 133.1156, alt: 1982 },
-    { id: 'tsurugi', name: '剣山', lat: 33.8536, lon: 134.0942, alt: 1955 },
-    { id: 'daisen', name: '大山', lat: 35.3714, lon: 133.5439, alt: 1729 },
-    { id: 'chausu', name: '茶臼山', lat: 35.2289, lon: 137.6561, alt: 1416 },
-    { id: 'ibuki', name: '伊吹山', lat: 35.4178, lon: 136.4061, alt: 1377 },
-    { id: 'gozaisho', name: '御在所岳', lat: 35.0203, lon: 136.4197, alt: 1212 },
-    { id: 'sanage', name: '猿投山', lat: 35.2553, lon: 137.1672, alt: 629 },
-    { id: 'meieki', name: '名駅ビル群', lat: 35.1709, lon: 136.8815, alt: 247 }
+    // 北海道
+    { id: 'rishiri',   name: '利尻山',     lat: 45.1785, lon: 141.2420, alt: 1721 },
+    { id: 'rausudake', name: '羅臼岳',     lat: 44.0757, lon: 145.1222, alt: 1661 },
+    { id: 'sharidake', name: '斜里岳',     lat: 43.7658, lon: 144.7182, alt: 1547 },
+    { id: 'akan',      name: '雌阿寒岳',   lat: 43.3864, lon: 144.0087, alt: 1499 },
+    { id: 'daisetsu',  name: '大雪山',     lat: 43.6636, lon: 142.8541, alt: 2291 },
+    { id: 'tomuraushi',name: 'トムラウシ山', lat: 43.5271, lon: 142.8488, alt: 2141 },
+    { id: 'tokachi',   name: '十勝岳',     lat: 43.4178, lon: 142.6863, alt: 2077 },
+    { id: 'poroshiri', name: '幌尻岳',     lat: 42.7194, lon: 142.6829, alt: 2052 },
+    { id: 'yotei',     name: '羊蹄山',     lat: 42.8268, lon: 140.8065, alt: 1898 },
+    // 東北
+    { id: 'iwaki',     name: '岩木山',     lat: 40.6560, lon: 140.3031, alt: 1625 },
+    { id: 'hakkoda',   name: '八甲田山',   lat: 40.6585, lon: 140.8783, alt: 1585 },
+    { id: 'hachimantai',name:'八幡平',     lat: 39.9578, lon: 140.8541, alt: 1613 },
+    { id: 'iwate',     name: '岩手山',     lat: 39.8527, lon: 141.0010, alt: 2038 },
+    { id: 'hayachine', name: '早池峰山',   lat: 39.5584, lon: 141.4890, alt: 1917 },
+    { id: 'chokai',    name: '鳥海山',     lat: 39.0994, lon: 140.0489, alt: 2236 },
+    { id: 'gassan',    name: '月山',       lat: 38.5491, lon: 140.0269, alt: 1984 },
+    { id: 'asahi',     name: '大朝日岳',   lat: 38.2606, lon: 139.9223, alt: 1871 },
+    { id: 'zao',       name: '蔵王山',     lat: 38.1438, lon: 140.4398, alt: 1841 },
+    { id: 'iide',      name: '飯豊山',     lat: 37.8549, lon: 139.7071, alt: 2128 },
+    { id: 'azuma',     name: '西吾妻山',   lat: 37.7381, lon: 140.1407, alt: 2035 },
+    { id: 'adatarayama',name:'安達太良山', lat: 37.6210, lon: 140.2878, alt: 1700 },
+    { id: 'bandai',    name: '磐梯山',     lat: 37.6009, lon: 140.0722, alt: 1816 },
+    { id: 'aizukoma',  name: '会津駒ヶ岳', lat: 37.0476, lon: 139.3538, alt: 2133 },
+    { id: 'nasu',      name: '那須岳',     lat: 37.1501, lon: 139.9615, alt: 1917 },
+    // 関東・上信越
+    { id: 'tsukuba',   name: '筑波山',     lat: 36.2254, lon: 140.1068, alt: 877 },
+    { id: 'nantai',    name: '男体山',     lat: 36.7650, lon: 139.4907, alt: 2486 },
+    { id: 'nikkoshirane',name:'日光白根山',lat: 36.7986, lon: 139.3758, alt: 2578 },
+    { id: 'sukai',     name: '皇海山',     lat: 36.6899, lon: 139.3371, alt: 2144 },
+    { id: 'hotakayama',name: '武尊山',     lat: 36.8053, lon: 139.1328, alt: 2158 },
+    { id: 'akagi',     name: '赤城山',     lat: 36.5603, lon: 139.1933, alt: 1828 },
+    { id: 'kusatsu',   name: '草津白根山', lat: 36.6183, lon: 138.5278, alt: 2171 },
+    { id: 'azumaya',   name: '四阿山',     lat: 36.5417, lon: 138.4129, alt: 2354 },
+    { id: 'asama',     name: '浅間山',     lat: 36.4072, lon: 138.5197, alt: 2568 },
+    { id: 'hiuchi',    name: '燧ヶ岳',     lat: 36.9551, lon: 139.2853, alt: 2356 },
+    { id: 'shibutsu',  name: '至仏山',     lat: 36.9034, lon: 139.1733, alt: 2228 },
+    { id: 'tanigawa',  name: '谷川岳',     lat: 36.8344, lon: 138.9302, alt: 1977 },
+    { id: 'naeba',     name: '苗場山',     lat: 36.8459, lon: 138.6903, alt: 2145 },
+    { id: 'myoko',     name: '妙高山',     lat: 36.8913, lon: 138.1134, alt: 2454 },
+    { id: 'hiuchiyama',name: '火打山',     lat: 36.9227, lon: 138.0681, alt: 2462 },
+    { id: 'ryokami',   name: '両神山',     lat: 36.0234, lon: 138.8412, alt: 1723 },
+    { id: 'kumotori',  name: '雲取山',     lat: 35.8556, lon: 138.9440, alt: 2017 },
+    { id: 'kobushi',   name: '甲武信ヶ岳', lat: 35.9091, lon: 138.7289, alt: 2475 },
+    { id: 'kinpu',     name: '金峰山',     lat: 35.8715, lon: 138.6254, alt: 2599 },
+    { id: 'mizugaki',  name: '瑞牆山',     lat: 35.8935, lon: 138.5921, alt: 2230 },
+    { id: 'daibosatsu',name: '大菩薩嶺',   lat: 35.7487, lon: 138.8455, alt: 2057 },
+    { id: 'tanzawa',   name: '丹沢山',     lat: 35.4743, lon: 139.1628, alt: 1673 },
+    // 中部・アルプス・北陸
+    { id: 'fuji',      name: '富士山',     lat: 35.3629, lon: 138.7309, alt: 3776 },
+    { id: 'amagi',     name: '天城山',     lat: 34.8628, lon: 139.0017, alt: 1406 },
+    { id: 'shirouma',  name: '白馬岳',     lat: 36.7586, lon: 137.7585, alt: 2932 },
+    { id: 'goryu',     name: '五竜岳',     lat: 36.6584, lon: 137.7527, alt: 2814 },
+    { id: 'kashimayari',name:'鹿島槍ヶ岳', lat: 36.6245, lon: 137.7470, alt: 2889 },
+    { id: 'tsurugidake',name:'剱岳',       lat: 36.6233, lon: 137.6171, alt: 2999 },
+    { id: 'tateyama',  name: '立山',       lat: 36.5732, lon: 137.6179, alt: 3015 },
+    { id: 'yakushi',   name: '薬師岳',     lat: 36.4688, lon: 137.5448, alt: 2926 },
+    { id: 'yari',      name: '槍ヶ岳',     lat: 36.3420, lon: 137.6477, alt: 3180 },
+    { id: 'hotaka',    name: '奥穂高岳',   lat: 36.2892, lon: 137.6480, alt: 3190 },
+    { id: 'jonen',     name: '常念岳',     lat: 36.3255, lon: 137.7276, alt: 2857 },
+    { id: 'kasa',      name: '笠ヶ岳',     lat: 36.3155, lon: 137.5504, alt: 2898 },
+    { id: 'yake',      name: '焼岳',       lat: 36.2269, lon: 137.5872, alt: 2455 },
+    { id: 'norikura',  name: '乗鞍岳',     lat: 36.1065, lon: 137.5536, alt: 3026 },
+    { id: 'ontake',    name: '御嶽山',     lat: 35.8930, lon: 137.4807, alt: 3067 },
+    { id: 'utsukushi', name: '美ヶ原',     lat: 36.2258, lon: 138.1076, alt: 2034 },
+    { id: 'kirigamine',name: '霧ヶ峰',     lat: 36.1029, lon: 138.1967, alt: 1925 },
+    { id: 'tateshina', name: '蓼科山',     lat: 36.1037, lon: 138.2950, alt: 2531 },
+    { id: 'yatsu',     name: '八ヶ岳',     lat: 35.9708, lon: 138.3702, alt: 2899 },
+    { id: 'kisokoma',  name: '木曽駒ヶ岳', lat: 35.7895, lon: 137.8046, alt: 2956 },
+    { id: 'utsugi',    name: '空木岳',     lat: 35.7190, lon: 137.8171, alt: 2864 },
+    { id: 'ena',       name: '恵那山',     lat: 35.4431, lon: 137.5979, alt: 2191 },
+    { id: 'kaikoma',   name: '甲斐駒ヶ岳', lat: 35.7579, lon: 138.2368, alt: 2967 },
+    { id: 'senjo',     name: '仙丈ヶ岳',   lat: 35.7200, lon: 138.1837, alt: 3033 },
+    { id: 'hooh',      name: '鳳凰山',     lat: 35.7017, lon: 138.3047, alt: 2841 },
+    { id: 'kita',      name: '北岳',       lat: 35.6746, lon: 138.2388, alt: 3193 },
+    { id: 'aino',      name: '間ノ岳',     lat: 35.6460, lon: 138.2283, alt: 3190 },
+    { id: 'shiomi',    name: '塩見岳',     lat: 35.5731, lon: 138.1836, alt: 3052 },
+    { id: 'warusawa',  name: '悪沢岳',     lat: 35.5008, lon: 138.1824, alt: 3141 },
+    { id: 'akaishi',   name: '赤石岳',     lat: 35.4612, lon: 138.1573, alt: 3121 },
+    { id: 'hijiri',    name: '聖岳',       lat: 35.4225, lon: 138.1397, alt: 3013 },
+    { id: 'tekari',    name: '光岳',       lat: 35.3382, lon: 138.0838, alt: 2592 },
+    { id: 'hakusan',   name: '白山',       lat: 36.1551, lon: 136.7715, alt: 2702 },
+    { id: 'arashima',  name: '荒島岳',     lat: 35.9343, lon: 136.6013, alt: 1523 },
+    { id: 'ibuki',     name: '伊吹山',     lat: 35.4178, lon: 136.4065, alt: 1377 },
+    { id: 'meieki',    name: '名駅ビル群', lat: 35.1709, lon: 136.8815, alt: 247 },
+    // 近畿・中国・四国
+    { id: 'odaigahara',name: '大台ヶ原山', lat: 34.1852, lon: 136.1092, alt: 1695 },
+    { id: 'omine',     name: '大峰山',     lat: 34.1736, lon: 135.9075, alt: 1915 },
+    { id: 'daisen',    name: '大山',       lat: 35.3711, lon: 133.5400, alt: 1729 },
+    { id: 'tsurugisan',name: '剣山',       lat: 33.8536, lon: 134.0942, alt: 1955 },
+    { id: 'ishizuchi', name: '石鎚山',     lat: 33.7677, lon: 133.1151, alt: 1982 },
+    // 九州
+    { id: 'kuju',      name: '九重山',     lat: 33.0821, lon: 131.2409, alt: 1791 },
+    { id: 'sobo',      name: '祖母山',     lat: 32.8281, lon: 131.3470, alt: 1756 },
+    { id: 'aso',       name: '阿蘇山',     lat: 32.8843, lon: 131.1039, alt: 1592 },
+    { id: 'kirishima', name: '霧島山',     lat: 31.9341, lon: 130.8616, alt: 1700 },
+    { id: 'kaimon',    name: '開聞岳',     lat: 31.1803, lon: 130.5275, alt: 924 },
+    { id: 'miyanoura', name: '宮之浦岳',   lat: 30.3633, lon: 130.5044, alt: 1936 }
   ];
 
   var state = {
@@ -637,7 +716,7 @@
   renderHudAndInspector();
   renderAr();
   renderRadar();
-  log('起動完了（近傍14拠点＋全国山岳）');
+  log('起動完了（全国山岳 ' + NATIONAL_PEAKS.length + '座＋近傍14拠点）');
 
   function loop(t) {
     try {
