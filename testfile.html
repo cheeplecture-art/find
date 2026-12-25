@@ -3,106 +3,59 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（許可・GPS復旧版）</title>
+<title>AR超望遠レーダー（最小復旧版）</title>
 <style>
-  :root {
-    --bg: #071019; --panel: #0e1c2b; --panel2: #172c42;
-    --line: rgba(125,211,252,.25); --text: #e6f1fa; --muted: #8ea6be;
-    --cyan: #38bdf8; --ok: #34d399; --warn: #fbbf24; --err: #f87171;
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body {
-    margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
-    overflow: hidden; background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", sans-serif; font-size: 12px;
-  }
-  #app {
-    display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  }
-  .hud { background: var(--panel); border-bottom: 1px solid var(--line); padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-  .yaw { font-size: 17px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
-  .badge { padding: 2px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--panel2); border: 1px solid var(--line); }
-  .ok { border-color: var(--ok); color: var(--ok); }
-  .warn { border-color: var(--warn); color: var(--warn); }
-  .err { border-color: var(--err); color: var(--err); }
-  .diag { background: #09131e; border-bottom: 1px solid var(--line); padding: 4px 8px; font-size: 10px; color: var(--warn); font-family: ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
-  .view { position: relative; flex: 1 1 40%; min-height: 100px; border-bottom: 1px solid var(--line); background: #08131f; }
-  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
-  .radar-ui { position: absolute; top: 6px; right: 6px; z-index: 15; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-  .grp { display: flex; gap: 3px; }
-  .chip { background: rgba(14,28,43,.95); border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 3px 7px; font-size: 10px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
-  .chip.active { background: var(--cyan); color: #04131f; border-color: var(--cyan); }
-  .controls { background: var(--panel); border-top: 1px solid var(--line); padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
-  button.act { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 11px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
-  button.act.primary { background: var(--ok); color: #032118; border-color: var(--ok); }
-  button.act.cyan { background: rgba(56,189,248,.18); color: var(--cyan); border-color: var(--cyan); }
-  input[type="range"] { flex: 1; accent-color: var(--cyan); }
+  html, body { margin:0; padding:0; width:100%; height:100vh; height:100dvh; overflow:hidden; background:#071019; color:#e6f1fa; font-family:sans-serif; font-size:12px; }
+  #app { display:flex; flex-direction:column; width:100%; height:100vh; height:100dvh; }
+  .bar { background:#0e1c2b; border-bottom:1px solid #234; padding:6px 8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; }
+  #log { background:#1c1607; color:#fbbf24; border-bottom:1px solid #654; padding:4px 8px; font-size:11px; font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .view { position:relative; flex:1 1 42%; min-height:110px; border-bottom:1px solid #234; }
+  canvas { width:100%; height:100%; display:block; }
+  button { background:#183049; color:#e6f1fa; border:1px solid #38bdf8; border-radius:6px; padding:6px 9px; font-size:11px; font-weight:700; cursor:pointer; }
+  button.ok { background:#10b981; color:#04131f; border-color:#10b981; }
+  input[type=range] { flex:1; accent-color:#38bdf8; }
 </style>
 </head>
 <body>
 <div id="app">
-  <div class="hud">
-    <div class="row">
-      <div style="display:flex;align-items:baseline;gap:6px;">
-        <span id="yawDisp" class="yaw">045°</span>
-        <span id="srcBadge" class="badge">manual</span>
-        <span class="badge ok">仰角0°固定</span>
-      </div>
-      <div style="display:flex;gap:4px;">
-        <span id="oriBadge" class="badge warn">ORI: 未許可</span>
-        <span id="gpsBadge" class="badge warn">GPS: 未開始</span>
-      </div>
+  <div class="bar">
+    <div>
+      <strong id="yawTxt" style="font-size:16px;color:#38bdf8;">045°</strong>
+      <span id="posTxt" style="margin-left:8px;">34.9960, 136.9600</span>
     </div>
-    <div class="row" style="font-size:11px;color:var(--warn);">
-      <span id="peakInfo">視野内可視最高点: 算出中...</span>
-      <span id="posInfo">34.9960, 136.9600</span>
+    <div>
+      <span id="oriTxt">ORI:未開始</span> /
+      <span id="gpsTxt">GPS:未開始</span>
     </div>
   </div>
-
-  <div id="diagLine" class="diag">待機中：方位許可 / GPS開始を押すと結果を表示します</div>
+  <div id="log">起動完了：ボタンを押してください</div>
 
   <div class="view"><canvas id="arCanvas"></canvas></div>
+  <div class="view" style="border-bottom:none;"><canvas id="radarCanvas"></canvas></div>
 
-  <div class="view" style="border-bottom:none;">
-    <canvas id="radarCanvas"></canvas>
-    <div class="radar-ui">
-      <div class="grp">
-        <button type="button" class="chip active" data-scale="sqrt">√</button>
-        <button type="button" class="chip" data-scale="cbrt">∛</button>
-        <button type="button" class="chip" data-scale="linear">等倍</button>
-      </div>
-      <div class="grp">
-        <button type="button" class="chip" data-range="10000">10km</button>
-        <button type="button" class="chip" data-range="100000">100km</button>
-        <button type="button" class="chip active" data-range="350000">350km</button>
-      </div>
+  <div class="bar" style="border-top:1px solid #234;border-bottom:none;flex-direction:column;align-items:stretch;">
+    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+      <button type="button" id="bOri">方位許可</button>
+      <button type="button" id="bGps" class="ok">GPS開始</button>
+      <button type="button" id="bMorioka">森岡</button>
+      <button type="button" id="bChita">知多先端</button>
+      <button type="button" id="bFuji">富士望</button>
+      <button type="button" id="bHakusan">白山望</button>
+      <button type="button" id="b350">350km</button>
     </div>
-  </div>
-
-  <div class="controls">
-    <div class="row" style="justify-content:flex-start;">
-      <button type="button" id="btnOri" class="act cyan">方位許可</button>
-      <button type="button" id="btnGps" class="act primary">GPS開始</button>
-      <button type="button" id="btnStopGps" class="act">GPS停止</button>
-      <button type="button" id="btnMorioka" class="act">森岡</button>
-      <button type="button" id="btnFuji" class="act">富士望</button>
-      <button type="button" id="btnHakusan" class="act">白山望</button>
-    </div>
-    <div class="row">
-      <span style="font-size:10px;color:var(--muted);">手動方位</span>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <span>方位</span>
       <input id="yawSlider" type="range" min="0" max="359" value="45" />
     </div>
   </div>
 </div>
 
 <script>
-(() => {
-  const MORIOKA = { lat: 34.9960, lon: 136.9600 };
-  const RE_EFF = 7430000, FOV_HALF = 28;
-  const AR_INTERVAL_MS = 180;
-  const PEAKS = [
+(function () {
+  var RE_EFF = 7430000, FOV = 28, maxRange = 350000;
+  var lat = 34.9960, lon = 136.9600, yaw = 45, watchId = null, oriBound = false, oriCnt = 0;
+
+  var PEAKS = [
     { name: '富士山', lat: 35.3606, lon: 138.7274, alt: 3776 },
     { name: '北岳', lat: 35.6744, lon: 138.2381, alt: 3193 },
     { name: '奥穂高岳', lat: 36.2892, lon: 137.6478, alt: 3190 },
@@ -115,240 +68,139 @@
     { name: '名駅ビル群', lat: 35.1709, lon: 136.8815, alt: 247 }
   ];
 
-  const state = {
-    lat: MORIOKA.lat, lon: MORIOKA.lon, yaw: 45, src: 'manual',
-    maxRange: 350000, scale: 'sqrt',
-    oriBound: false, oriCount: 0, watchId: null, gpsTimer: null,
-    computed: [], fovPeak: null, lastRenderMs: 0
-  };
-
-  const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
-  const norm360 = a => ((a % 360) + 360) % 360;
-  const diffDeg = (a, b) => ((b - a + 540) % 360) - 180;
-  const fmtDist = m => m >= 1000 ? (m/1000).toFixed(m >= 50000 ? 0 : 1) + 'km' : Math.round(m) + 'm';
-
-  function logDiag(msg) {
-    document.getElementById('diagLine').textContent = `[${new Date().toTimeString().slice(0,8)}] ${msg}`;
+  function log(msg) {
+    var el = document.getElementById('log');
+    if (el) el.textContent = '[' + new Date().toTimeString().slice(0, 8) + '] ' + msg;
   }
-  function setBadge(id, text, cls) {
-    const el = document.getElementById(id);
-    el.textContent = text;
-    el.className = 'badge ' + cls;
-  }
+  window.onerror = function (m, s, l) { log('ERR: ' + m + ' @' + l); };
 
-  function distM(lat1, lon1, lat2, lon2) {
-    const R = 6371000, dLat = toRad(lat2-lat1), dLon = toRad(lon2-lon1);
-    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
-    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  function rad(d) { return d * Math.PI / 180; }
+  function deg(r) { return r * 180 / Math.PI; }
+  function norm(a) { return ((a % 360) + 360) % 360; }
+  function diff(a, b) { return ((b - a + 540) % 360) - 180; }
+
+  function distM(a1, o1, a2, o2) {
+    var R = 6371000, dA = rad(a2 - a1), dO = rad(o2 - o1);
+    var x = Math.sin(dA / 2) * Math.sin(dA / 2) + Math.cos(rad(a1)) * Math.cos(rad(a2)) * Math.sin(dO / 2) * Math.sin(dO / 2);
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
   }
-  function bearing(lat1, lon1, lat2, lon2) {
-    const y = Math.sin(toRad(lon2-lon1))*Math.cos(toRad(lat2));
-    const x = Math.cos(toRad(lat1))*Math.sin(toRad(lat2)) - Math.sin(toRad(lat1))*Math.cos(toRad(lat2))*Math.cos(toRad(lon2-lon1));
-    return norm360(toDeg(Math.atan2(y, x)));
+  function brg(a1, o1, a2, o2) {
+    var y = Math.sin(rad(o2 - o1)) * Math.cos(rad(a2));
+    var x = Math.cos(rad(a1)) * Math.sin(rad(a2)) - Math.sin(rad(a1)) * Math.cos(rad(a2)) * Math.cos(rad(o2 - o1));
+    return norm(deg(Math.atan2(y, x)));
   }
 
-  function recompute() {
-    const list = PEAKS.map(p => {
-      const d = Math.max(1, distM(state.lat, state.lon, p.lat, p.lon));
-      const az = bearing(state.lat, state.lon, p.lat, p.lon);
-      const drop = (d*d) / (2*RE_EFF);
-      const elev = toDeg(Math.atan2((p.alt - 14) - drop, d));
-      return { ...p, d, az, elev, occluded: false };
-    }).sort((a,b) => a.d - b.d);
-    for (let i = 0; i < list.length; i++) {
-      for (let j = 0; j < i; j++) {
-        if (Math.abs(diffDeg(list[j].az, list[i].az)) <= 4 && list[j].elev >= list[i].elev) { list[i].occluded = true; break; }
-      }
+  function setPos(nLat, nLon, nYaw, label) {
+    lat = nLat; lon = nLon;
+    if (typeof nYaw === 'number') {
+      yaw = norm(nYaw);
+      document.getElementById('yawSlider').value = String(Math.round(yaw));
     }
-    state.computed = list;
-    let best = null;
-    for (const c of list) {
-      if (!c.occluded && c.d <= state.maxRange && Math.abs(diffDeg(state.yaw, c.az)) <= FOV_HALF) {
-        if (!best || c.elev > best.elev) best = c;
-      }
-    }
-    state.fovPeak = best;
-    state.lastRenderMs = 0;
-  }
-
-  function onOrientation(e, isAbs) {
-    state.oriCount++;
-    const wk = (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) ? e.webkitCompassHeading : null;
-    let h = null;
-    if (wk !== null) { h = wk; state.src = 'compass'; }
-    else if (e.alpha != null) { h = norm360(360 - e.alpha); state.src = isAbs ? 'abs' : 'alpha'; }
-    if (h !== null) {
-      const d = diffDeg(state.yaw, h);
-      if (Math.abs(d) >= 0.4) {
-        state.yaw = norm360(state.yaw + d * 0.18);
-        recompute();
-      }
-    }
-    setBadge('oriBadge', 'ORI: ' + state.oriCount, 'ok');
-  }
-
-  function bindOrientationEvents() {
-    if (state.oriBound) return;
-    state.oriBound = true;
-    window.addEventListener('deviceorientation', e => onOrientation(e, false), true);
-    window.addEventListener('deviceorientationabsolute', e => onOrientation(e, true), true);
-  }
-
-  function handleOriClick() {
-    logDiag('方位許可ハンドラ起動...');
-    const DOE = window.DeviceOrientationEvent;
-    if (!DOE) {
-      setBadge('oriBadge', 'ORI: 非対応', 'err');
-      logDiag('DeviceOrientationEvent 非対応環境です（手動スライダーをご利用ください）');
-      return;
-    }
-    if (typeof DOE.requestPermission === 'function') {
-      DOE.requestPermission().then(res => {
-        if (res === 'granted') {
-          bindOrientationEvents();
-          setBadge('oriBadge', 'ORI: 許可済', 'ok');
-          logDiag('iOS方位センサー許可完了。端末を回してください');
-        } else {
-          setBadge('oriBadge', 'ORI: 拒否', 'err');
-          logDiag('方位許可が拒否されました（Safari設定または再起動を確認）');
-        }
-      }).catch(err => {
-        setBadge('oriBadge', 'ORI: ERR', 'err');
-        logDiag('requestPermission失敗: ' + (err && err.message ? err.message : err));
-      });
-    } else {
-      bindOrientationEvents();
-      setBadge('oriBadge', 'ORI: 待機中', 'ok');
-      logDiag('Android/PC方位リスナー登録完了（イベント未着なら手動スライダー利用）');
-    }
-  }
-
-  function handleGpsClick() {
-    logDiag('GPS開始ハンドラ起動...');
-    if (!navigator.geolocation) {
-      setBadge('gpsBadge', 'GPS: 非対応', 'err');
-      logDiag('navigator.geolocation 非対応です');
-      return;
-    }
-    setBadge('gpsBadge', 'GPS: 要求中', 'warn');
-    clearTimeout(state.gpsTimer);
-    state.gpsTimer = setTimeout(() => {
-      if (document.getElementById('gpsBadge').textContent.includes('要求中')) {
-        setBadge('gpsBadge', 'GPS: 応答なし', 'warn');
-        logDiag('GPS応答タイムアウト（iframeのallow="geolocation"や端末位置情報を確認）');
-      }
-    }, 7000);
-
-    const onOk = pos => {
-      clearTimeout(state.gpsTimer);
-      state.lat = pos.coords.latitude;
-      state.lon = pos.coords.longitude;
-      setBadge('gpsBadge', 'GPS: OK', 'ok');
-      logDiag(`GPS取得: ${state.lat.toFixed(4)}, ${state.lon.toFixed(4)} (±${Math.round(pos.coords.accuracy)}m)`);
-      recompute();
-    };
-    const onErr = err => {
-      clearTimeout(state.gpsTimer);
-      const labels = { 1: 'PERMISSION_DENIED', 2: 'POSITION_UNAVAILABLE', 3: 'TIMEOUT' };
-      setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err');
-      logDiag(`GPS失敗 [${labels[err.code] || err.code}]: ${err.message}`);
-    };
-
-    navigator.geolocation.getCurrentPosition(onOk, onErr, { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 });
-    if (state.watchId !== null) navigator.geolocation.clearWatch(state.watchId);
-    state.watchId = navigator.geolocation.watchPosition(onOk, onErr, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
-  }
-
-  function handleStopGps() {
-    if (state.watchId !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(state.watchId);
-      state.watchId = null;
-    }
-    clearTimeout(state.gpsTimer);
-    setBadge('gpsBadge', 'GPS: 停止', 'warn');
-    logDiag('GPS監視を停止しました');
-  }
-
-  document.getElementById('btnOri').addEventListener('click', handleOriClick);
-  document.getElementById('btnGps').addEventListener('click', handleGpsClick);
-  document.getElementById('btnStopGps').addEventListener('click', handleStopGps);
-  document.getElementById('btnMorioka').addEventListener('click', () => { state.lat = 34.9960; state.lon = 136.9600; state.yaw = 45; document.getElementById('yawSlider').value = 45; logDiag('森岡へ移動'); recompute(); });
-  document.getElementById('btnFuji').addEventListener('click', () => { state.lat = 34.7108; state.lon = 137.7261; state.yaw = 48; document.getElementById('yawSlider').value = 48; logDiag('富士望へ移動'); recompute(); });
-  document.getElementById('btnHakusan').addEventListener('click', () => { state.lat = 36.0652; state.lon = 136.2219; state.yaw = 72; document.getElementById('yawSlider').value = 72; logDiag('白山望へ移動'); recompute(); });
-  document.getElementById('yawSlider').addEventListener('input', e => { state.src = 'manual'; state.yaw = norm360(Number(e.target.value)); recompute(); });
-
-  document.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => {
-    document.querySelectorAll('[data-range]').forEach(x => x.classList.remove('active'));
-    b.classList.add('active'); state.maxRange = Number(b.dataset.range); recompute();
-  }));
-  document.querySelectorAll('[data-scale]').forEach(b => b.addEventListener('click', () => {
-    document.querySelectorAll('[data-scale]').forEach(x => x.classList.remove('active'));
-    b.classList.add('active'); state.scale = b.dataset.scale; state.lastRenderMs = 0;
-  }));
-
-  const arC = document.getElementById('arCanvas'), arX = arC.getContext('2d');
-  const rdC = document.getElementById('radarCanvas'), rdX = rdC.getContext('2d');
-  function fit(c) {
-    const r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio||1, 2);
-    const w = Math.max(1,(r.width*dpr)|0), h = Math.max(1,(r.height*dpr)|0);
-    if (c.width!==w || c.height!==h) { c.width=w; c.height=h; }
-    return { w: r.width, h: r.height, dpr };
+    log('移動: ' + label + ' (' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ')');
+    render();
   }
 
   function render() {
-    document.getElementById('yawDisp').textContent = String(Math.round(state.yaw)).padStart(3,'0') + '°';
-    document.getElementById('srcBadge').textContent = state.src;
-    document.getElementById('posInfo').textContent = `${state.lat.toFixed(4)}, ${state.lon.toFixed(4)}`;
-    document.getElementById('peakInfo').textContent = state.fovPeak
-      ? `最高: ${state.fovPeak.name} (${fmtDist(state.fovPeak.d)}, θ=${state.fovPeak.elev.toFixed(2)}°)`
-      : '視野内可視最高点: なし';
+    document.getElementById('yawTxt').textContent = String(Math.round(yaw)).padStart(3, '0') + '°';
+    document.getElementById('posTxt').textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
 
-    const a = fit(arC);
-    arX.save(); arX.scale(a.dpr, a.dpr);
-    arX.fillStyle = '#091726'; arX.fillRect(0,0,a.w,a.h);
-    const hy = a.h*0.58;
-    arX.strokeStyle = 'rgba(52,211,153,.55)'; arX.beginPath(); arX.moveTo(0,hy); arX.lineTo(a.w,hy); arX.stroke();
-    for (const c of state.computed) {
-      if (c.d > state.maxRange) continue;
-      const d = diffDeg(state.yaw, c.az);
-      if (Math.abs(d) > FOV_HALF) continue;
-      const x = a.w/2 + (d/FOV_HALF)*(a.w/2);
-      const y = hy - Math.max(-5,Math.min(8,c.elev))/8*(a.h*0.42);
-      const isPeak = state.fovPeak && state.fovPeak.name === c.name;
-      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
-      arX.beginPath(); arX.arc(x,y,isPeak?6:4,0,Math.PI*2); arX.fill();
-      arX.font='10px sans-serif'; arX.textAlign='center'; arX.fillText(`${c.name} ${fmtDist(c.d)}`, x, y-8);
-    }
-    arX.restore();
+    var list = PEAKS.map(function (p) {
+      var d = Math.max(1, distM(lat, lon, p.lat, p.lon));
+      var az = brg(lat, lon, p.lat, p.lon);
+      var drop = (d * d) / (2 * RE_EFF);
+      var elev = deg(Math.atan2((p.alt - 14) - drop, d));
+      return { name: p.name, d: d, az: az, elev: elev, alt: p.alt };
+    }).sort(function (a, b) { return a.d - b.d; });
 
-    const r = fit(rdC);
-    rdX.save(); rdX.scale(r.dpr, r.dpr);
-    rdX.fillStyle = '#060f18'; rdX.fillRect(0,0,r.w,r.h);
-    const cx = r.w/2, cy = r.h*0.84, maxR = Math.min(r.w*0.45, r.h*0.74);
-    rdX.strokeStyle = 'rgba(125,211,252,.22)';
-    for (const f of [0.25,0.5,0.75,1]) { rdX.beginPath(); rdX.arc(cx,cy,maxR*f,Math.PI,Math.PI*2); rdX.stroke(); }
-    for (const c of state.computed) {
-      if (c.d > state.maxRange) continue;
-      const rn = state.scale==='sqrt'?Math.sqrt(c.d/state.maxRange):state.scale==='cbrt'?Math.cbrt(c.d/state.maxRange):c.d/state.maxRange;
-      const ang = -Math.PI/2 + toRad(diffDeg(state.yaw,c.az));
-      const x = cx+Math.cos(ang)*rn*maxR, y = cy+Math.sin(ang)*rn*maxR;
-      const isPeak = state.fovPeak && state.fovPeak.name === c.name;
-      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
-      rdX.beginPath(); rdX.arc(x,y,isPeak?6:4,0,Math.PI*2); rdX.fill();
-      rdX.font='9px sans-serif'; rdX.textAlign='center'; rdX.fillText(c.name, x, y-7);
+    // AR
+    var ac = document.getElementById('arCanvas'), ax = ac.getContext('2d');
+    var ar = ac.getBoundingClientRect();
+    ac.width = Math.max(1, ar.width | 0); ac.height = Math.max(1, ar.height | 0);
+    ax.fillStyle = '#091726'; ax.fillRect(0, 0, ac.width, ac.height);
+    var hy = ac.height * 0.58;
+    ax.strokeStyle = '#34d399'; ax.beginPath(); ax.moveTo(0, hy); ax.lineTo(ac.width, hy); ax.stroke();
+
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.d > maxRange) continue;
+      var df = diff(yaw, c.az);
+      if (Math.abs(df) > FOV) continue;
+      var x = ac.width / 2 + (df / FOV) * (ac.width / 2);
+      var y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (ac.height * 0.42);
+      ax.fillStyle = '#38bdf8'; ax.beginPath(); ax.arc(x, y, 4.5, 0, Math.PI * 2); ax.fill();
+      ax.fillStyle = '#e6f1fa'; ax.font = '10px sans-serif'; ax.textAlign = 'center';
+      ax.fillText(c.name + ' ' + Math.round(c.d / 1000) + 'km', x, y - 8);
     }
-    rdX.restore();
+
+    // Radar
+    var rc = document.getElementById('radarCanvas'), rx = rc.getContext('2d');
+    var rr = rc.getBoundingClientRect();
+    rc.width = Math.max(1, rr.width | 0); rc.height = Math.max(1, rr.height | 0);
+    rx.fillStyle = '#060f18'; rx.fillRect(0, 0, rc.width, rc.height);
+    var cx = rc.width / 2, cy = rc.height * 0.85, maxR = Math.min(rc.width * 0.45, rc.height * 0.74);
+    rx.strokeStyle = 'rgba(125,211,252,0.25)';
+    [0.25, 0.5, 0.75, 1].forEach(function (f) { rx.beginPath(); rx.arc(cx, cy, maxR * f, Math.PI, Math.PI * 2); rx.stroke(); });
+
+    for (var j = 0; j < list.length; j++) {
+      var p2 = list[j];
+      if (p2.d > maxRange) continue;
+      var rn = Math.sqrt(p2.d / maxRange);
+      var ang = -Math.PI / 2 + rad(diff(yaw, p2.az));
+      var x2 = cx + Math.cos(ang) * rn * maxR, y2 = cy + Math.sin(ang) * rn * maxR;
+      rx.fillStyle = '#38bdf8'; rx.beginPath(); rx.arc(x2, y2, 4.5, 0, Math.PI * 2); rx.fill();
+      rx.fillStyle = '#e6f1fa'; rx.font = '10px sans-serif'; rx.textAlign = 'center';
+      rx.fillText(p2.name, x2, y2 - 7);
+    }
   }
 
-  recompute();
-  function loop(now) {
-    if (now - state.lastRenderMs >= AR_INTERVAL_MS) {
-      state.lastRenderMs = now;
-      render();
-    }
-    requestAnimationFrame(loop);
+  function onOri(e) {
+    oriCnt++;
+    var h = null;
+    if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+    else if (e.alpha != null) h = norm(360 - e.alpha);
+    if (h !== null) yaw = norm(yaw + diff(yaw, h) * 0.2);
+    document.getElementById('oriTxt').textContent = 'ORI:' + oriCnt;
+    render();
   }
-  requestAnimationFrame(loop);
+
+  document.getElementById('bOri').onclick = function () {
+    log('方位許可をタップ');
+    var DOE = window.DeviceOrientationEvent;
+    if (!DOE) { log('DeviceOrientationEvent 非対応'); return; }
+    if (typeof DOE.requestPermission === 'function') {
+      DOE.requestPermission().then(function (r) {
+        log('iOS方位許可: ' + r);
+        if (r === 'granted' && !oriBound) { oriBound = true; window.addEventListener('deviceorientation', onOri, true); }
+      }).catch(function (e) { log('方位許可ERR: ' + e); });
+    } else {
+      if (!oriBound) { oriBound = true; window.addEventListener('deviceorientation', onOri, true); window.addEventListener('deviceorientationabsolute', onOri, true); }
+      log('方位リスナー登録完了');
+    }
+  };
+
+  document.getElementById('bGps').onclick = function () {
+    log('GPS開始をタップ');
+    if (!navigator.geolocation) { log('geolocation 非対応'); return; }
+    document.getElementById('gpsTxt').textContent = 'GPS:要求中';
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition(function (pos) {
+      document.getElementById('gpsTxt').textContent = 'GPS:OK';
+      setPos(pos.coords.latitude, pos.coords.longitude, undefined, 'GPS実測');
+    }, function (err) {
+      document.getElementById('gpsTxt').textContent = 'GPS:ERR' + err.code;
+      log('GPS失敗 code=' + err.code + ' ' + err.message);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 });
+  };
+
+  document.getElementById('bMorioka').onclick = function () { setPos(34.9960, 136.9600, 45, '森岡'); };
+  document.getElementById('bChita').onclick   = function () { setPos(34.6967, 136.9718, 15, '知多先端'); };
+  document.getElementById('bFuji').onclick    = function () { setPos(34.7108, 137.7261, 48, '富士望'); };
+  document.getElementById('bHakusan').onclick = function () { setPos(36.0652, 136.2219, 72, '白山望'); };
+  document.getElementById('b350').onclick     = function () { maxRange = (maxRange === 350000 ? 100000 : 350000); log('レンジ: ' + (maxRange / 1000) + 'km'); render(); };
+  document.getElementById('yawSlider').oninput = function (e) { yaw = Number(e.target.value); render(); };
+
+  window.onresize = render;
+  render();
 })();
 </script>
 </body>
