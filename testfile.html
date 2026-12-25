@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（レーダー選択対応版）</title>
+<title>AR超望遠レーダー（安定更新版）</title>
 <style>
   :root {
     --bg: #071019; --panel: #0e1c2b; --panel2: #172c42;
@@ -69,7 +69,7 @@
     </div>
   </div>
 
-  <div id="diagLine" class="diag">レーダー上の点・ラベルをタップして選択できます</div>
+  <div id="diagLine" class="diag">高さ更新間隔: 150ms / 仰角・方位平滑化あり</div>
 
   <div class="view"><canvas id="arCanvas"></canvas></div>
 
@@ -116,6 +116,12 @@
 (() => {
   const MORIOKA = { lat: 34.9960, lon: 136.9600 };
   const RE_EFF = 7430000, FOV_HALF = 28;
+  // 高さ画面の更新間隔（ms）：小刻みな揺れを抑えるため遅めに設定
+  const AR_INTERVAL_MS = 160;
+  const RADAR_INTERVAL_MS = 120;
+  const YAW_DEADBAND_DEG = 0.35;
+  const ELEV_DEADBAND_DEG = 0.08;
+
   const PEAKS = [
     { id: 'fuji', name: '富士山', lat: 35.3606, lon: 138.7274, alt: 3776 },
     { id: 'kita', name: '北岳', lat: 35.6744, lon: 138.2381, alt: 3193 },
@@ -142,7 +148,8 @@
     maxRange: 350000, scale: 'sqrt',
     oriCount: 0, absCount: 0, oriBound: false, watchId: null,
     selectedId: null, refId: null,
-    computed: [], fovPeak: null, dirty: true
+    computed: [], smoothElevMap: {}, fovPeak: null,
+    lastArMs: 0, lastRadarMs: 0, lastRecomputeMs: 0, pendingRecompute: null
   };
 
   const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
@@ -162,23 +169,42 @@
     return norm360(toDeg(Math.atan2(y, x)));
   }
 
-  function recompute() {
+  function recompute(force = false) {
+    const now = performance.now();
+    if (!force && now - state.lastRecomputeMs < 500) {
+      clearTimeout(state.pendingRecompute);
+      state.pendingRecompute = setTimeout(() => recompute(true), 500);
+      return;
+    }
+    state.lastRecomputeMs = now;
+
     const list = PEAKS.map(p => {
       const d = Math.max(1, distM(state.lat, state.lon, p.lat, p.lon));
       const az = bearing(state.lat, state.lon, p.lat, p.lon);
       const drop = (d*d) / (2*RE_EFF);
       const dh = p.alt - state.obsH;
-      const elev = toDeg(Math.atan2(dh - drop, d));
+      const rawElev = toDeg(Math.atan2(dh - drop, d));
+      const prev = state.smoothElevMap[p.id];
+      let elev = rawElev;
+      if (typeof prev === 'number') {
+        const delta = rawElev - prev;
+        elev = Math.abs(delta) < ELEV_DEADBAND_DEG ? prev : prev + delta * 0.2;
+      }
+      state.smoothElevMap[p.id] = elev;
       return { ...p, d, az, drop, dh, elev, occluded: false };
     }).sort((a,b) => a.d - b.d);
+
     for (let i = 0; i < list.length; i++) {
       for (let j = 0; j < i; j++) {
-        if (Math.abs(diffDeg(list[j].az, list[i].az)) <= 4 && list[j].elev >= list[i].elev) { list[i].occluded = true; break; }
+        if (Math.abs(diffDeg(list[j].az, list[i].az)) <= 4 && list[j].elev >= list[i].elev) {
+          list[i].occluded = true; break;
+        }
       }
     }
     state.computed = list;
     updatePeak();
   }
+
   function updatePeak() {
     const h = heading();
     let best = null;
@@ -203,13 +229,14 @@
     let raw = null, mode = 'matrix';
     if (wk !== null) { raw = wk; mode = 'compass'; }
     else if (e.alpha != null) { raw = headingFromMatrix(e.alpha, e.beta, e.gamma); mode = isAbs ? 'abs-matrix' : 'matrix'; }
-    if (raw !== null) {
-      state.src = mode;
-      state.rawYaw = raw;
-      state.smoothYaw = norm360(state.smoothYaw + diffDeg(state.smoothYaw, raw) * 0.25);
+    if (raw === null) return;
+    state.src = mode;
+    state.rawYaw = raw;
+    const diff = diffDeg(state.smoothYaw, raw);
+    if (Math.abs(diff) >= YAW_DEADBAND_DEG) {
+      state.smoothYaw = norm360(state.smoothYaw + diff * 0.12);
       updatePeak();
     }
-    state.dirty = true;
   }
 
   const arC = document.getElementById('arCanvas'), arX = arC.getContext('2d');
@@ -223,7 +250,7 @@
     return { w: r.width, h: r.height, dpr };
   }
 
-  function render() {
+  function renderHudAndInspector() {
     const h = heading();
     document.getElementById('yawDisp').textContent = String(Math.round(h)).padStart(3,'0') + '°';
     document.getElementById('srcBadge').textContent = state.src;
@@ -247,8 +274,10 @@
     } else {
       insp.classList.remove('show');
     }
+  }
 
-    // AR
+  function renderAr() {
+    const h = heading();
     const a = fit(arC);
     arX.save(); arX.scale(a.dpr, a.dpr);
     arX.fillStyle = '#091726'; arX.fillRect(0,0,a.w,a.h);
@@ -270,8 +299,10 @@
       arHits.push({ id: c.id, x, y, r: 22 });
     }
     arX.restore();
+  }
 
-    // Radar
+  function renderRadar() {
+    const h = heading();
     const r = fit(rdC);
     rdX.save(); rdX.scale(r.dpr, r.dpr);
     rdX.fillStyle = '#060f18'; rdX.fillRect(0,0,r.w,r.h);
@@ -283,7 +314,6 @@
       rdX.beginPath(); rdX.arc(cx,cy,rad,Math.PI,Math.PI*2); rdX.stroke();
       rdX.fillText(fmtDist(realD), cx+4, cy-rad+10);
     }
-    // 視界コーン
     rdX.fillStyle = 'rgba(56,189,248,.10)';
     rdX.beginPath(); rdX.moveTo(cx,cy); rdX.arc(cx,cy,maxR,-Math.PI/2-toRad(FOV_HALF),-Math.PI/2+toRad(FOV_HALF)); rdX.closePath(); rdX.fill();
 
@@ -320,9 +350,8 @@
       }
       if (pick) {
         state.selectedId = pick.id;
-        const c = state.computed.find(x => x.id === pick.id);
-        document.getElementById('diagLine').textContent = `選択: ${c.name} (${fmtDist(c.d)}, 方位${Math.round(c.az)}°, θ=${c.elev.toFixed(2)}°)`;
-        state.dirty = true;
+        renderHudAndInspector();
+        state.lastArMs = 0; state.lastRadarMs = 0;
       }
     });
   }
@@ -342,7 +371,6 @@
         window.addEventListener('deviceorientation', e => onOri(e, false), true);
         window.addEventListener('deviceorientationabsolute', e => onOri(e, true), true);
       }
-      state.dirty = true;
     },
     startGps() {
       if (!navigator.geolocation) return;
@@ -352,42 +380,8 @@
       state.watchId = navigator.geolocation.watchPosition(p => {
         state.lat = p.coords.latitude; state.lon = p.coords.longitude;
         gb.textContent = 'GPS: OK'; gb.className = 'badge ok';
-        recompute(); state.dirty = true;
+        recompute();
       }, e => {
         gb.textContent = 'GPS: ERR' + e.code; gb.className = 'badge err';
-      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 });
+      }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 12000 });
     },
-    calibrate() {
-      const target = state.computed.find(c => c.id === state.refId) ||
-                     state.computed.find(c => c.id === state.selectedId) ||
-                     state.fovPeak || state.computed[0];
-      if (!target) return;
-      state.yawOffset = diffDeg(state.smoothYaw, target.az);
-      document.getElementById('diagLine').textContent = `補正基準: ${target.name} (オフセット ${state.yawOffset.toFixed(1)}°)`;
-      updatePeak(); state.dirty = true;
-    },
-    resetCalib() { state.yawOffset = 0; state.refId = null; updatePeak(); state.dirty = true; },
-    toggleRef() {
-      if (!state.selectedId) return;
-      state.refId = state.refId === state.selectedId ? null : state.selectedId;
-      state.dirty = true;
-    },
-    clearSelection() { state.selectedId = null; state.dirty = true; },
-    preset(i) {
-      const p = PRESETS[i]; if (!p) return;
-      state.lat = p.lat; state.lon = p.lon; state.rawYaw = state.smoothYaw = p.yaw;
-      document.getElementById('yawSlider').value = p.yaw;
-      recompute(); state.dirty = true;
-    },
-    setYaw(v) { state.src = 'manual'; state.rawYaw = state.smoothYaw = norm360(Number(v)); updatePeak(); state.dirty = true; },
-    setRange(r, btn) { btn.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.remove('active')); btn.classList.add('active'); state.maxRange=r; updatePeak(); state.dirty=true; },
-    setScale(s, btn) { btn.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.remove('active')); btn.classList.add('active'); state.scale=s; state.dirty=true; }
-  };
-
-  window.addEventListener('resize', () => { state.dirty = true; });
-  recompute();
-  (function loop() { if (state.dirty) { state.dirty = false; render(); } requestAnimationFrame(loop); })();
-})();
-</script>
-</body>
-</html
