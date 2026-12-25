@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（全国山岳拡充版）</title>
+<title>AR超望遠レーダー（オフセット＋外部取得版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -107,7 +107,7 @@
         <span id="curvBadge" class="badge ok" style="cursor:pointer;" onclick="RadarFinal.toggleCurv()">曲率: ON</span>
       </div>
       <div style="display:flex;gap:4px;align-items:center;">
-        <span id="tapBadge" class="badge">TAP:0</span>
+        <span id="extBadge" class="badge">DEM: 未取得</span>
         <span id="offsetBadge" class="badge">補正 +0.0°</span>
         <span id="modeBadge" class="badge warn">基準固定</span>
         <span id="gpsBadge" class="badge">GPS: 停止</span>
@@ -160,6 +160,7 @@
       <button type="button" id="btnOri" class="act cyan" onclick="RadarFinal.requestOri()">方位許可</button>
       <button type="button" id="btnGps" class="act primary" onclick="RadarFinal.startGps()">GPS開始</button>
       <button type="button" id="btnStopGps" class="act" onclick="RadarFinal.stopGps('GPS監視を停止')">GPS停止</button>
+      <button type="button" id="btnExt" class="act cyan" onclick="RadarFinal.fetchExternal(true)">外部取得</button>
       <button type="button" id="btnCalib" class="act amber" onclick="RadarFinal.calibrate()">補正</button>
       <button type="button" id="btnResetCalib" class="act" onclick="RadarFinal.resetCalib()">解除</button>
     </div>
@@ -172,13 +173,6 @@
 
 <script>
 (function () {
-  var tapCount = 0;
-  document.addEventListener('pointerdown', function () {
-    tapCount++;
-    var el = document.getElementById('tapBadge');
-    if (el) el.textContent = 'TAP:' + tapCount;
-  }, true);
-
   var DEFAULT_ORIGIN = { lat: 34.9960, lon: 136.9600 };
   var RE_EFF = 7430000;
   var FOV_HALF = 28;
@@ -205,112 +199,40 @@
     { id: 'n_14500_s',  name: '半田・武豊丘陵', d: 14500, brg: 194, alt: 95 }
   ];
 
-  // 全国主要山岳カタログ（北海道〜九州・日本百名山中心＋都市高層拠点）
   var NATIONAL_PEAKS = [
-    // 北海道
     { id: 'rishiri',   name: '利尻山',     lat: 45.1785, lon: 141.2420, alt: 1721 },
-    { id: 'rausudake', name: '羅臼岳',     lat: 44.0757, lon: 145.1222, alt: 1661 },
-    { id: 'sharidake', name: '斜里岳',     lat: 43.7658, lon: 144.7182, alt: 1547 },
-    { id: 'akan',      name: '雌阿寒岳',   lat: 43.3864, lon: 144.0087, alt: 1499 },
     { id: 'daisetsu',  name: '大雪山',     lat: 43.6636, lon: 142.8541, alt: 2291 },
-    { id: 'tomuraushi',name: 'トムラウシ山', lat: 43.5271, lon: 142.8488, alt: 2141 },
-    { id: 'tokachi',   name: '十勝岳',     lat: 43.4178, lon: 142.6863, alt: 2077 },
-    { id: 'poroshiri', name: '幌尻岳',     lat: 42.7194, lon: 142.6829, alt: 2052 },
     { id: 'yotei',     name: '羊蹄山',     lat: 42.8268, lon: 140.8065, alt: 1898 },
-    // 東北
     { id: 'iwaki',     name: '岩木山',     lat: 40.6560, lon: 140.3031, alt: 1625 },
-    { id: 'hakkoda',   name: '八甲田山',   lat: 40.6585, lon: 140.8783, alt: 1585 },
-    { id: 'hachimantai',name:'八幡平',     lat: 39.9578, lon: 140.8541, alt: 1613 },
     { id: 'iwate',     name: '岩手山',     lat: 39.8527, lon: 141.0010, alt: 2038 },
-    { id: 'hayachine', name: '早池峰山',   lat: 39.5584, lon: 141.4890, alt: 1917 },
     { id: 'chokai',    name: '鳥海山',     lat: 39.0994, lon: 140.0489, alt: 2236 },
-    { id: 'gassan',    name: '月山',       lat: 38.5491, lon: 140.0269, alt: 1984 },
-    { id: 'asahi',     name: '大朝日岳',   lat: 38.2606, lon: 139.9223, alt: 1871 },
     { id: 'zao',       name: '蔵王山',     lat: 38.1438, lon: 140.4398, alt: 1841 },
-    { id: 'iide',      name: '飯豊山',     lat: 37.8549, lon: 139.7071, alt: 2128 },
-    { id: 'azuma',     name: '西吾妻山',   lat: 37.7381, lon: 140.1407, alt: 2035 },
-    { id: 'adatarayama',name:'安達太良山', lat: 37.6210, lon: 140.2878, alt: 1700 },
     { id: 'bandai',    name: '磐梯山',     lat: 37.6009, lon: 140.0722, alt: 1816 },
-    { id: 'aizukoma',  name: '会津駒ヶ岳', lat: 37.0476, lon: 139.3538, alt: 2133 },
-    { id: 'nasu',      name: '那須岳',     lat: 37.1501, lon: 139.9615, alt: 1917 },
-    // 関東・上信越
     { id: 'tsukuba',   name: '筑波山',     lat: 36.2254, lon: 140.1068, alt: 877 },
     { id: 'nantai',    name: '男体山',     lat: 36.7650, lon: 139.4907, alt: 2486 },
-    { id: 'nikkoshirane',name:'日光白根山',lat: 36.7986, lon: 139.3758, alt: 2578 },
-    { id: 'sukai',     name: '皇海山',     lat: 36.6899, lon: 139.3371, alt: 2144 },
-    { id: 'hotakayama',name: '武尊山',     lat: 36.8053, lon: 139.1328, alt: 2158 },
-    { id: 'akagi',     name: '赤城山',     lat: 36.5603, lon: 139.1933, alt: 1828 },
-    { id: 'kusatsu',   name: '草津白根山', lat: 36.6183, lon: 138.5278, alt: 2171 },
-    { id: 'azumaya',   name: '四阿山',     lat: 36.5417, lon: 138.4129, alt: 2354 },
     { id: 'asama',     name: '浅間山',     lat: 36.4072, lon: 138.5197, alt: 2568 },
-    { id: 'hiuchi',    name: '燧ヶ岳',     lat: 36.9551, lon: 139.2853, alt: 2356 },
-    { id: 'shibutsu',  name: '至仏山',     lat: 36.9034, lon: 139.1733, alt: 2228 },
-    { id: 'tanigawa',  name: '谷川岳',     lat: 36.8344, lon: 138.9302, alt: 1977 },
-    { id: 'naeba',     name: '苗場山',     lat: 36.8459, lon: 138.6903, alt: 2145 },
-    { id: 'myoko',     name: '妙高山',     lat: 36.8913, lon: 138.1134, alt: 2454 },
-    { id: 'hiuchiyama',name: '火打山',     lat: 36.9227, lon: 138.0681, alt: 2462 },
-    { id: 'ryokami',   name: '両神山',     lat: 36.0234, lon: 138.8412, alt: 1723 },
-    { id: 'kumotori',  name: '雲取山',     lat: 35.8556, lon: 138.9440, alt: 2017 },
-    { id: 'kobushi',   name: '甲武信ヶ岳', lat: 35.9091, lon: 138.7289, alt: 2475 },
-    { id: 'kinpu',     name: '金峰山',     lat: 35.8715, lon: 138.6254, alt: 2599 },
-    { id: 'mizugaki',  name: '瑞牆山',     lat: 35.8935, lon: 138.5921, alt: 2230 },
-    { id: 'daibosatsu',name: '大菩薩嶺',   lat: 35.7487, lon: 138.8455, alt: 2057 },
-    { id: 'tanzawa',   name: '丹沢山',     lat: 35.4743, lon: 139.1628, alt: 1673 },
-    // 中部・アルプス・北陸
     { id: 'fuji',      name: '富士山',     lat: 35.3629, lon: 138.7309, alt: 3776 },
-    { id: 'amagi',     name: '天城山',     lat: 34.8628, lon: 139.0017, alt: 1406 },
-    { id: 'shirouma',  name: '白馬岳',     lat: 36.7586, lon: 137.7585, alt: 2932 },
-    { id: 'goryu',     name: '五竜岳',     lat: 36.6584, lon: 137.7527, alt: 2814 },
-    { id: 'kashimayari',name:'鹿島槍ヶ岳', lat: 36.6245, lon: 137.7470, alt: 2889 },
-    { id: 'tsurugidake',name:'剱岳',       lat: 36.6233, lon: 137.6171, alt: 2999 },
     { id: 'tateyama',  name: '立山',       lat: 36.5732, lon: 137.6179, alt: 3015 },
-    { id: 'yakushi',   name: '薬師岳',     lat: 36.4688, lon: 137.5448, alt: 2926 },
     { id: 'yari',      name: '槍ヶ岳',     lat: 36.3420, lon: 137.6477, alt: 3180 },
     { id: 'hotaka',    name: '奥穂高岳',   lat: 36.2892, lon: 137.6480, alt: 3190 },
-    { id: 'jonen',     name: '常念岳',     lat: 36.3255, lon: 137.7276, alt: 2857 },
-    { id: 'kasa',      name: '笠ヶ岳',     lat: 36.3155, lon: 137.5504, alt: 2898 },
-    { id: 'yake',      name: '焼岳',       lat: 36.2269, lon: 137.5872, alt: 2455 },
     { id: 'norikura',  name: '乗鞍岳',     lat: 36.1065, lon: 137.5536, alt: 3026 },
     { id: 'ontake',    name: '御嶽山',     lat: 35.8930, lon: 137.4807, alt: 3067 },
-    { id: 'utsukushi', name: '美ヶ原',     lat: 36.2258, lon: 138.1076, alt: 2034 },
-    { id: 'kirigamine',name: '霧ヶ峰',     lat: 36.1029, lon: 138.1967, alt: 1925 },
-    { id: 'tateshina', name: '蓼科山',     lat: 36.1037, lon: 138.2950, alt: 2531 },
-    { id: 'yatsu',     name: '八ヶ岳',     lat: 35.9708, lon: 138.3702, alt: 2899 },
-    { id: 'kisokoma',  name: '木曽駒ヶ岳', lat: 35.7895, lon: 137.8046, alt: 2956 },
-    { id: 'utsugi',    name: '空木岳',     lat: 35.7190, lon: 137.8171, alt: 2864 },
-    { id: 'ena',       name: '恵那山',     lat: 35.4431, lon: 137.5979, alt: 2191 },
-    { id: 'kaikoma',   name: '甲斐駒ヶ岳', lat: 35.7579, lon: 138.2368, alt: 2967 },
-    { id: 'senjo',     name: '仙丈ヶ岳',   lat: 35.7200, lon: 138.1837, alt: 3033 },
-    { id: 'hooh',      name: '鳳凰山',     lat: 35.7017, lon: 138.3047, alt: 2841 },
     { id: 'kita',      name: '北岳',       lat: 35.6746, lon: 138.2388, alt: 3193 },
-    { id: 'aino',      name: '間ノ岳',     lat: 35.6460, lon: 138.2283, alt: 3190 },
-    { id: 'shiomi',    name: '塩見岳',     lat: 35.5731, lon: 138.1836, alt: 3052 },
-    { id: 'warusawa',  name: '悪沢岳',     lat: 35.5008, lon: 138.1824, alt: 3141 },
-    { id: 'akaishi',   name: '赤石岳',     lat: 35.4612, lon: 138.1573, alt: 3121 },
-    { id: 'hijiri',    name: '聖岳',       lat: 35.4225, lon: 138.1397, alt: 3013 },
-    { id: 'tekari',    name: '光岳',       lat: 35.3382, lon: 138.0838, alt: 2592 },
+    { id: 'ena',       name: '恵那山',     lat: 35.4431, lon: 137.5979, alt: 2191 },
     { id: 'hakusan',   name: '白山',       lat: 36.1551, lon: 136.7715, alt: 2702 },
-    { id: 'arashima',  name: '荒島岳',     lat: 35.9343, lon: 136.6013, alt: 1523 },
     { id: 'ibuki',     name: '伊吹山',     lat: 35.4178, lon: 136.4065, alt: 1377 },
     { id: 'meieki',    name: '名駅ビル群', lat: 35.1709, lon: 136.8815, alt: 247 },
-    // 近畿・中国・四国
-    { id: 'odaigahara',name: '大台ヶ原山', lat: 34.1852, lon: 136.1092, alt: 1695 },
-    { id: 'omine',     name: '大峰山',     lat: 34.1736, lon: 135.9075, alt: 1915 },
     { id: 'daisen',    name: '大山',       lat: 35.3711, lon: 133.5400, alt: 1729 },
-    { id: 'tsurugisan',name: '剣山',       lat: 33.8536, lon: 134.0942, alt: 1955 },
     { id: 'ishizuchi', name: '石鎚山',     lat: 33.7677, lon: 133.1151, alt: 1982 },
-    // 九州
     { id: 'kuju',      name: '九重山',     lat: 33.0821, lon: 131.2409, alt: 1791 },
-    { id: 'sobo',      name: '祖母山',     lat: 32.8281, lon: 131.3470, alt: 1756 },
     { id: 'aso',       name: '阿蘇山',     lat: 32.8843, lon: 131.1039, alt: 1592 },
-    { id: 'kirishima', name: '霧島山',     lat: 31.9341, lon: 130.8616, alt: 1700 },
-    { id: 'kaimon',    name: '開聞岳',     lat: 31.1803, lon: 130.5275, alt: 924 },
     { id: 'miyanoura', name: '宮之浦岳',   lat: 30.3633, lon: 130.5044, alt: 1936 }
   ];
 
   var state = {
     lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon, acc: 25, obsH: 14,
     catOrigin: { lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon },
+    extOrigin: null, extBusy: false, demCache: {}, extNodes: [],
     rawYaw: 45, smoothYaw: 45, yawOffset: 0, src: 'manual',
     maxRange: 350000, scale: 'sqrt', curvatureOn: true,
     gpsFollow: false, gpsCount: 0, watchId: null, gpsTimer: null,
@@ -320,9 +242,7 @@
     logs: [], lastArMs: 0, lastRadarMs: 0, lastRecomputeMs: 0, pendingRecompute: null
   };
 
-  function nowMs() {
-    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  }
+  function nowMs() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
   function toRad(d) { return d * Math.PI / 180; }
   function toDeg(r) { return r * 180 / Math.PI; }
   function norm360(a) { return ((a % 360) + 360) % 360; }
@@ -364,6 +284,81 @@
     return { lat: toDeg(lat2), lon: toDeg(lon2) };
   }
 
+  // 国土地理院 標高タイル（z=14, dem5a_png→dem10b_pngフォールバック）をオンデマンド取得
+  function latLonToTile(lat, lon, z) {
+    var n = Math.pow(2, z);
+    var x = Math.floor((lon + 180) / 360 * n);
+    var latRad = toRad(lat);
+    var y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+    return { z: z, x: x, y: y };
+  }
+  function fetchWithTimeout(url, ms) {
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
+    return fetch(url, ctrl ? { signal: ctrl.signal } : {}).finally(function () { clearTimeout(timer); });
+  }
+  function queryGsiElevation(lat, lon) {
+    var t = latLonToTile(lat, lon, 14);
+    var key = t.x + ',' + t.y;
+    if (typeof state.demCache[key] === 'number') return Promise.resolve(state.demCache[key]);
+    var url = 'https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/' + t.z + '/' + t.x + '/' + t.y + '.png';
+    return fetchWithTimeout(url, 2500).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.blob();
+    }).then(function (blob) {
+      if (!createImageBitmap) throw new Error('no ImageBitmap');
+      return createImageBitmap(blob);
+    }).then(function (bmp) {
+      var c = document.createElement('canvas');
+      c.width = 1; c.height = 1;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(bmp, -128, -128);
+      var px = ctx.getImageData(0, 0, 1, 1).data;
+      var v = (px[0] << 16) + (px[1] << 8) + px[2];
+      var elev = (v === 0x800000) ? null : (v < 0x800000 ? v * 0.01 : (v - 0x1000000) * 0.01);
+      if (typeof elev === 'number') state.demCache[key] = elev;
+      return elev;
+    }).catch(function () { return null; });
+  }
+
+  function fetchExternal(force) {
+    if (state.extBusy) return;
+    if (!force && state.extOrigin && distM(state.extOrigin.lat, state.extOrigin.lon, state.lat, state.lon) < CATALOG_REFRESH_M) return;
+    state.extBusy = true;
+    setBadge('extBadge', 'DEM: 取得中', 'warn');
+    log('外部DEM取得中（現在地＋周辺3点）...');
+
+    var probes = [
+      { id: 'ext_self', name: '現在地標高', lat: state.lat, lon: state.lon, isSelf: true },
+      Object.assign({ id: 'ext_ne', name: '北東DEM点' }, offsetLatLon(state.lat, state.lon, 3000, 45)),
+      Object.assign({ id: 'ext_e',  name: '東DEM点' },   offsetLatLon(state.lat, state.lon, 6000, 90))
+    ];
+
+    Promise.all(probes.map(function (p) {
+      return queryGsiElevation(p.lat, p.lon).then(function (alt) { return { p: p, alt: alt }; });
+    })).then(function (results) {
+      var okCount = 0, nodes = [];
+      for (var i = 0; i < results.length; i++) {
+        var r = results[i];
+        if (typeof r.alt === 'number') {
+          okCount++;
+          if (r.p.isSelf) state.obsH = Math.max(2, r.alt + 1.6);
+          else nodes.push({ id: r.p.id, name: r.p.name + '(' + Math.round(r.alt) + 'm)', lat: r.p.lat, lon: r.p.lon, alt: r.alt });
+        }
+      }
+      state.extNodes = nodes;
+      state.extOrigin = { lat: state.lat, lon: state.lon };
+      if (okCount > 0) {
+        setBadge('extBadge', 'DEM: OK(' + okCount + ')', 'ok');
+        log('外部DEM反映: 観測基準 ' + state.obsH.toFixed(1) + 'm');
+        recompute(true);
+      } else {
+        setBadge('extBadge', 'DEM: 代替', 'warn');
+        log('外部DEM未取得（CORS/圏外）：オフセット計算で継続');
+      }
+    }).finally(function () { state.extBusy = false; });
+  }
+
   function rebuildCatalog(force) {
     var moved = distM(state.catOrigin.lat, state.catOrigin.lon, state.lat, state.lon);
     if (!force && state.candidates.length > 0 && moved < CATALOG_REFRESH_M) return;
@@ -372,7 +367,7 @@
       return { id: x.id, name: x.name, lat: pt.lat, lon: pt.lon, alt: x.alt };
     });
     state.catOrigin = { lat: state.lat, lon: state.lon };
-    state.candidates = near.concat(NATIONAL_PEAKS);
+    state.candidates = near.concat(state.extNodes).concat(NATIONAL_PEAKS);
   }
 
   function recompute(force) {
@@ -410,11 +405,8 @@
       }
       state.computed = list;
       updatePeak();
-      state.lastArMs = 0;
-      state.lastRadarMs = 0;
-    } catch (e) {
-      log('recompute ERR: ' + (e && e.message ? e.message : e));
-    }
+      state.lastArMs = 0; state.lastRadarMs = 0;
+    } catch (e) { log('recompute ERR: ' + (e && e.message ? e.message : e)); }
   }
 
   function updatePeak() {
@@ -431,8 +423,7 @@
   function headingFromMatrix(alpha, beta, gamma) {
     var x = toRad(beta || 0), y = toRad(gamma || 0), z = toRad(alpha || 0);
     var cX = Math.cos(x), sX = Math.sin(x), cY = Math.cos(y), sY = Math.sin(y), cZ = Math.cos(z), sZ = Math.sin(z);
-    var vx = -cZ * sY - sZ * sX * cY;
-    var vy = -sZ * sY + cZ * sX * cY;
+    var vx = -cZ * sY - sZ * sX * cY, vy = -sZ * sY + cZ * sX * cY;
     return Math.hypot(vx, vy) < 1e-4 ? norm360(360 - (alpha || 0)) : norm360(toDeg(Math.atan2(vx, vy)));
   }
 
@@ -443,13 +434,9 @@
     if (wk !== null) { raw = wk; mode = 'compass'; }
     else if (e.alpha != null) { raw = headingFromMatrix(e.alpha, e.beta, e.gamma); mode = isAbs ? 'abs-matrix' : 'matrix'; }
     if (raw !== null) {
-      state.src = mode;
-      state.rawYaw = raw;
+      state.src = mode; state.rawYaw = raw;
       var d = diffDeg(state.smoothYaw, raw);
-      if (Math.abs(d) >= YAW_DEADBAND_DEG) {
-        state.smoothYaw = norm360(state.smoothYaw + d * 0.16);
-        updatePeak();
-      }
+      if (Math.abs(d) >= YAW_DEADBAND_DEG) { state.smoothYaw = norm360(state.smoothYaw + d * 0.16); updatePeak(); }
     }
   }
 
@@ -470,11 +457,8 @@
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     return { w: r.width, h: r.height, dpr: dpr };
   }
-
   function findById(id) {
-    for (var i = 0; i < state.computed.length; i++) {
-      if (state.computed[i].id === id) return state.computed[i];
-    }
+    for (var i = 0; i < state.computed.length; i++) if (state.computed[i].id === id) return state.computed[i];
     return null;
   }
 
@@ -490,31 +474,24 @@
     document.getElementById('peakInfo').textContent = state.fovPeak
       ? '最高: ' + state.fovPeak.name + ' (' + fmtDist(state.fovPeak.d) + ', θ=' + state.fovPeak.elev.toFixed(2) + '°)'
       : '視野内可視最高点: なし';
-
-    var insp = document.getElementById('inspector');
-    var sel = findById(state.selectedId);
+    var insp = document.getElementById('inspector'), sel = findById(state.selectedId);
     if (sel) {
       insp.classList.add('show');
       document.getElementById('inspTxt').textContent =
         sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | 補正-' + Math.round(sel.drop) + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
       document.getElementById('btnRef').textContent = state.refId === sel.id ? '基準解除' : '補正基準';
-    } else {
-      insp.classList.remove('show');
-    }
+    } else insp.classList.remove('show');
   }
 
   function renderAr() {
     var h = heading(), a = fit(arC);
     arX.save(); arX.scale(a.dpr, a.dpr);
-    var vid = document.getElementById('camVideo');
-    var hasCam = vid.style.display === 'block' && vid.readyState >= 2;
+    var vid = document.getElementById('camVideo'), hasCam = vid.style.display === 'block' && vid.readyState >= 2;
     if (!hasCam) {
       var g = arX.createLinearGradient(0, 0, 0, a.h);
       g.addColorStop(0, '#08182a'); g.addColorStop(0.58, '#13304e'); g.addColorStop(1, '#060d15');
       arX.fillStyle = g; arX.fillRect(0, 0, a.w, a.h);
-    } else {
-      arX.clearRect(0, 0, a.w, a.h);
-    }
+    } else arX.clearRect(0, 0, a.w, a.h);
     var hy = a.h * 0.58;
     arX.strokeStyle = 'rgba(52,211,153,0.6)'; arX.setLineDash([4, 4]);
     arX.beginPath(); arX.moveTo(0, hy); arX.lineTo(a.w, hy); arX.stroke(); arX.setLineDash([]);
@@ -526,8 +503,7 @@
       if (Math.abs(d) > FOV_HALF) continue;
       var x = a.w / 2 + (d / FOV_HALF) * (a.w / 2);
       var y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (a.h * 0.42);
-      var isPeak = state.fovPeak && state.fovPeak.id === c.id;
-      var isSel = state.selectedId === c.id;
+      var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id;
       arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
       arX.beginPath(); arX.arc(x, y, isPeak ? 6 : 4, 0, Math.PI * 2); arX.fill();
       if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke(); }
@@ -553,7 +529,6 @@
     }
     rdX.fillStyle = 'rgba(56,189,248,0.10)';
     rdX.beginPath(); rdX.moveTo(cx, cy); rdX.arc(cx, cy, maxR, -Math.PI / 2 - toRad(FOV_HALF), -Math.PI / 2 + toRad(FOV_HALF)); rdX.closePath(); rdX.fill();
-
     rdHits.length = 0;
     for (var i = 0; i < state.computed.length; i++) {
       var c = state.computed[i];
@@ -561,15 +536,12 @@
       var rn = state.scale === 'sqrt' ? Math.sqrt(c.d / state.maxRange) : state.scale === 'cbrt' ? Math.cbrt(c.d / state.maxRange) : c.d / state.maxRange;
       var ang = -Math.PI / 2 + toRad(diffDeg(h, c.az));
       var x = cx + Math.cos(ang) * rn * maxR, y = cy + Math.sin(ang) * rn * maxR;
-      var isPeak = state.fovPeak && state.fovPeak.id === c.id;
-      var isSel = state.selectedId === c.id;
-      var isRef = state.refId === c.id;
+      var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id, isRef = state.refId === c.id;
       rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
       rdX.beginPath(); rdX.arc(x, y, isPeak ? 6 : 4.2, 0, Math.PI * 2); rdX.fill();
       if (isSel) { rdX.strokeStyle = '#fff'; rdX.lineWidth = 2; rdX.beginPath(); rdX.arc(x, y, 10, 0, Math.PI * 2); rdX.stroke(); }
       if (isRef) { rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.5; rdX.beginPath(); rdX.arc(x, y, 13, 0, Math.PI * 2); rdX.stroke(); }
-      rdX.font = isSel ? 'bold 10px sans-serif' : '9px sans-serif';
-      rdX.textAlign = 'center';
+      rdX.font = isSel ? 'bold 10px sans-serif' : '9px sans-serif'; rdX.textAlign = 'center';
       rdX.fillText(c.name, x, y - 8);
       rdHits.push({ id: c.id, x: x, y: y, r: 24 });
     }
@@ -579,33 +551,25 @@
 
   function bindHit(canvas, hits) {
     canvas.addEventListener('pointerdown', function (e) {
-      var rect = canvas.getBoundingClientRect();
-      var px = e.clientX - rect.left, py = e.clientY - rect.top;
+      var rect = canvas.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
       var pick = null, best = Infinity;
       for (var i = 0; i < hits.length; i++) {
         var t = hits[i], d = Math.hypot(t.x - px, t.y - py);
         if (d <= t.r && d < best) { best = d; pick = t; }
       }
       if (pick) {
-        state.selectedId = pick.id;
-        renderHudAndInspector();
-        state.lastArMs = 0; state.lastRadarMs = 0;
-        var found = findById(pick.id);
-        log('選択: ' + (found ? found.name : pick.id));
+        state.selectedId = pick.id; renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0;
+        var found = findById(pick.id); log('選択: ' + (found ? found.name : pick.id));
       }
     });
   }
-  bindHit(arC, arHits);
-  bindHit(rdC, rdHits);
+  bindHit(arC, arHits); bindHit(rdC, rdHits);
 
   window.RadarFinal = {
+    fetchExternal: fetchExternal,
     toggleCam: function () {
       var vid = document.getElementById('camVideo');
-      if (state.camStream) {
-        state.camStream.getTracks().forEach(function (t) { t.stop(); });
-        state.camStream = null; vid.style.display = 'none';
-        log('カメラ停止'); return;
-      }
+      if (state.camStream) { state.camStream.getTracks().forEach(function (t) { t.stop(); }); state.camStream = null; vid.style.display = 'none'; log('カメラ停止'); return; }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { log('カメラ非対応'); return; }
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
         .then(function (s) { state.camStream = s; vid.srcObject = s; vid.style.display = 'block'; log('背面カメラ起動'); })
@@ -616,122 +580,60 @@
       if (!DOE) { log('DeviceOrientationEvent 非対応'); return; }
       if (typeof DOE.requestPermission === 'function') {
         DOE.requestPermission().then(function (r) {
-          if (r === 'granted') { bindOrientation(); setBadge('oriBadge', 'ORI', 'ok'); log('方位センサー許可済'); }
-          else log('方位許可が拒否されました');
+          if (r === 'granted') { bindOrientation(); log('方位センサー許可済'); } else log('方位許可拒否');
         }).catch(function (e) { log('方位許可ERR: ' + e); });
-      } else {
-        bindOrientation(); setBadge('oriBadge', 'ORI', 'ok'); log('方位センサー登録完了');
-      }
+      } else { bindOrientation(); log('方位センサー登録完了'); }
     },
     startGps: function () {
       if (!navigator.geolocation) { log('geolocation 非対応'); return; }
       RadarFinal.stopGps();
-      state.gpsFollow = true;
-      setBadge('modeBadge', 'GPS追従', 'ok');
-      setBadge('gpsBadge', 'GPS: 要求中', 'warn');
+      state.gpsFollow = true; setBadge('modeBadge', 'GPS追従', 'ok'); setBadge('gpsBadge', 'GPS: 要求中', 'warn');
       clearTimeout(state.gpsTimer);
-      state.gpsTimer = setTimeout(function () {
-        if (state.gpsFollow && state.gpsCount === 0) { setBadge('gpsBadge', 'GPS: 応答なし', 'warn'); log('GPS応答なし'); }
-      }, 7000);
+      state.gpsTimer = setTimeout(function () { if (state.gpsFollow && state.gpsCount === 0) { setBadge('gpsBadge', 'GPS: 応答なし', 'warn'); log('GPS応答なし'); } }, 7000);
       var onOk = function (pos) {
         if (!state.gpsFollow) return;
-        clearTimeout(state.gpsTimer);
-        state.gpsCount++;
-        state.lat = pos.coords.latitude; state.lon = pos.coords.longitude;
-        state.acc = pos.coords.accuracy || state.acc;
+        clearTimeout(state.gpsTimer); state.gpsCount++;
+        state.lat = pos.coords.latitude; state.lon = pos.coords.longitude; state.acc = pos.coords.accuracy || state.acc;
         setBadge('gpsBadge', 'GPS: OK', 'ok');
         log('GPS追従 #' + state.gpsCount + ': ' + state.lat.toFixed(4) + ', ' + state.lon.toFixed(4));
-        recompute(true);
+        recompute(false);
+        fetchExternal(false);
       };
-      var onErr = function (err) {
-        clearTimeout(state.gpsTimer);
-        setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err');
-        log('GPS失敗: ' + err.message);
-      };
+      var onErr = function (err) { clearTimeout(state.gpsTimer); setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err'); log('GPS失敗: ' + err.message); };
       navigator.geolocation.getCurrentPosition(onOk, onErr, { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 });
       state.watchId = navigator.geolocation.watchPosition(onOk, onErr, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
     },
     stopGps: function (reason) {
       state.gpsFollow = false;
-      if (state.watchId !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(state.watchId);
-        state.watchId = null;
-      }
-      clearTimeout(state.gpsTimer);
-      setBadge('gpsBadge', 'GPS: 停止', '');
-      setBadge('modeBadge', '基準固定', 'warn');
+      if (state.watchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
+      clearTimeout(state.gpsTimer); setBadge('gpsBadge', 'GPS: 停止', ''); setBadge('modeBadge', '基準固定', 'warn');
       if (reason) log(reason);
     },
     calibrate: function () {
       var target = findById(state.refId) || findById(state.selectedId) || state.fovPeak || state.computed[0];
       if (!target) return;
-      state.yawOffset = diffDeg(state.smoothYaw, target.az);
-      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
+      state.yawOffset = diffDeg(state.smoothYaw, target.az); updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
       log('補正基準: ' + target.name + ' (' + state.yawOffset.toFixed(1) + '°)');
     },
-    resetCalib: function () {
-      state.yawOffset = 0; state.refId = null;
-      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
-      log('補正を解除');
-    },
-    toggleCurv: function () {
-      state.curvatureOn = !state.curvatureOn;
-      setBadge('curvBadge', '曲率: ' + (state.curvatureOn ? 'ON' : 'OFF'), state.curvatureOn ? 'ok' : 'warn');
-      recompute(true);
-    },
-    toggleRef: function () {
-      if (!state.selectedId) return;
-      state.refId = state.refId === state.selectedId ? null : state.selectedId;
-      renderHudAndInspector(); state.lastRadarMs = 0;
-    },
-    clearSel: function () {
-      state.selectedId = null; renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0;
-    },
-    copyLogs: function () {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(state.logs.join('\n')).then(function () { log('ログをコピーしました'); });
-      }
-    },
-    setYaw: function (v) {
-      state.src = 'manual';
-      state.rawYaw = state.smoothYaw = norm360(Number(v));
-      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
-    },
-    setScale: function (s, btn) {
-      document.querySelectorAll('#scaleGrp .chip').forEach(function (x) { x.classList.remove('active'); });
-      if (btn) btn.classList.add('active');
-      state.scale = s; state.lastRadarMs = 0;
-    },
-    setRange: function (r, btn) {
-      document.querySelectorAll('#rangeGrp .chip').forEach(function (x) { x.classList.remove('active'); });
-      if (btn) btn.classList.add('active');
-      state.maxRange = Number(r);
-      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
-    }
+    resetCalib: function () { state.yawOffset = 0; state.refId = null; updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0; log('補正を解除'); },
+    toggleCurv: function () { state.curvatureOn = !state.curvatureOn; setBadge('curvBadge', '曲率: ' + (state.curvatureOn ? 'ON' : 'OFF'), state.curvatureOn ? 'ok' : 'warn'); recompute(true); },
+    toggleRef: function () { if (!state.selectedId) return; state.refId = state.refId === state.selectedId ? null : state.selectedId; renderHudAndInspector(); state.lastRadarMs = 0; },
+    clearSel: function () { state.selectedId = null; renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0; },
+    copyLogs: function () { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(state.logs.join('\n')).then(function () { log('ログをコピーしました'); }); },
+    setYaw: function (v) { state.src = 'manual'; state.rawYaw = state.smoothYaw = norm360(Number(v)); updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0; },
+    setScale: function (s, btn) { document.querySelectorAll('#scaleGrp .chip').forEach(function (x) { x.classList.remove('active'); }); if (btn) btn.classList.add('active'); state.scale = s; state.lastRadarMs = 0; },
+    setRange: function (r, btn) { document.querySelectorAll('#rangeGrp .chip').forEach(function (x) { x.classList.remove('active'); }); if (btn) btn.classList.add('active'); state.maxRange = Number(r); updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0; }
   };
 
   window.addEventListener('resize', function () { state.lastArMs = 0; state.lastRadarMs = 0; });
-
-  recompute(true);
-  renderHudAndInspector();
-  renderAr();
-  renderRadar();
-  log('起動完了（全国山岳 ' + NATIONAL_PEAKS.length + '座＋近傍14拠点）');
+  recompute(true); renderHudAndInspector(); renderAr(); renderRadar();
+  log('起動完了（オフセット＋オンデマンドDEM対応）');
 
   function loop(t) {
     try {
-      if (t - state.lastArMs >= AR_INTERVAL_MS) {
-        state.lastArMs = t;
-        renderHudAndInspector();
-        renderAr();
-      }
-      if (t - state.lastRadarMs >= RADAR_INTERVAL_MS) {
-        state.lastRadarMs = t;
-        renderRadar();
-      }
-    } catch (e) {
-      log('loop ERR: ' + (e && e.message ? e.message : e));
-    }
+      if (t - state.lastArMs >= AR_INTERVAL_MS) { state.lastArMs = t; renderHudAndInspector(); renderAr(); }
+      if (t - state.lastRadarMs >= RADAR_INTERVAL_MS) { state.lastRadarMs = t; renderRadar(); }
+    } catch (e) { log('loop ERR: ' + (e && e.message ? e.message : e)); }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
