@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（オフセット＋外部取得版）</title>
+<title>AR超望遠レーダー（高標高遠望＋県別10近傍版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -83,6 +83,11 @@
     background: var(--panel); border-top: 1px solid var(--line);
     padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
   }
+  select.pick {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 6px; font-size: 11px; font-weight: 600;
+    max-width: 48%;
+  }
   button.act {
     position: relative; z-index: 35;
     background: var(--panel2); color: var(--text); border: 1px solid var(--line);
@@ -107,7 +112,8 @@
         <span id="curvBadge" class="badge ok" style="cursor:pointer;" onclick="RadarFinal.toggleCurv()">曲率: ON</span>
       </div>
       <div style="display:flex;gap:4px;align-items:center;">
-        <span id="extBadge" class="badge">DEM: 未取得</span>
+        <span id="nearBadge" class="badge">近傍: OFF</span>
+        <span id="prefBadge" class="badge ok">県: 愛知</span>
         <span id="offsetBadge" class="badge">補正 +0.0°</span>
         <span id="modeBadge" class="badge warn">基準固定</span>
         <span id="gpsBadge" class="badge">GPS: 停止</span>
@@ -156,11 +162,15 @@
 
   <div class="controls">
     <div class="row" style="justify-content:flex-start;">
+      <select id="prefSelect" class="pick" onchange="RadarFinal.selectPrefecture(this.value)"></select>
+      <select id="lmSelect" class="pick" onchange="RadarFinal.selectLandmark(this.value)"></select>
+      <button type="button" class="chip" onclick="RadarFinal.faceSelected()">向ける</button>
+    </div>
+    <div class="row" style="justify-content:flex-start;">
       <button type="button" id="btnCam" class="act" onclick="RadarFinal.toggleCam()">カメラ</button>
       <button type="button" id="btnOri" class="act cyan" onclick="RadarFinal.requestOri()">方位許可</button>
       <button type="button" id="btnGps" class="act primary" onclick="RadarFinal.startGps()">GPS開始</button>
       <button type="button" id="btnStopGps" class="act" onclick="RadarFinal.stopGps('GPS監視を停止')">GPS停止</button>
-      <button type="button" id="btnExt" class="act cyan" onclick="RadarFinal.fetchExternal(true)">外部取得</button>
       <button type="button" id="btnCalib" class="act amber" onclick="RadarFinal.calibrate()">補正</button>
       <button type="button" id="btnResetCalib" class="act" onclick="RadarFinal.resetCalib()">解除</button>
     </div>
@@ -182,57 +192,210 @@
   var YAW_DEADBAND_DEG = 0.4;
   var ELEV_DEADBAND_DEG = 0.08;
 
-  var NEAR_TEMPLATES = [
-    { id: 'n_300_n',    name: '北側高架',      d: 320,   brg: 5,   alt: 36 },
-    { id: 'n_450_ne',   name: '近傍ビル',      d: 450,   brg: 42,  alt: 58 },
-    { id: 'n_600_e',    name: '東側送電鉄塔',  d: 620,   brg: 88,  alt: 64 },
-    { id: 'n_900_se',   name: '南東丘陵',      d: 920,   brg: 132, alt: 52 },
-    { id: 'n_1100_s',   name: '南側緑地台地',  d: 1150,  brg: 178, alt: 46 },
-    { id: 'n_1350_ene', name: '森岡丘陵',      d: 1350,  brg: 78,  alt: 66 },
-    { id: 'n_1800_sw',  name: '南西貯水池堤',  d: 1850,  brg: 225, alt: 44 },
-    { id: 'n_2400_w',   name: '西側台地',      d: 2400,  brg: 268, alt: 56 },
-    { id: 'n_3200_nw',  name: '北西展望台',    d: 3200,  brg: 315, alt: 74 },
-    { id: 'n_4500_n',   name: '緒川高台',      d: 4500,  brg: 352, alt: 62 },
-    { id: 'n_6200_ne',  name: '大府丘陵',      d: 6200,  brg: 28,  alt: 85 },
-    { id: 'n_8500_e',   name: '刈谷・安城台地', d: 8500,  brg: 96,  alt: 72 },
-    { id: 'n_11000_se', name: '碧南臨海タワー', d: 11000, brg: 142, alt: 110 },
-    { id: 'n_14500_s',  name: '半田・武豊丘陵', d: 14500, brg: 194, alt: 95 }
+  // 各県10カ所程度の近傍テンプレート（GPSオン時のみ表示）
+  var NEAR_TEMPLATES_10 = [
+    { suffix: 'n',   label: '北側高架',     d: 450,  brg: 0,   alt: 42 },
+    { suffix: 'ne',  label: '北東ビル',     d: 750,  brg: 45,  alt: 64 },
+    { suffix: 'e',   label: '東側鉄塔',     d: 1100, brg: 90,  alt: 70 },
+    { suffix: 'se',  label: '南東丘陵',     d: 1400, brg: 135, alt: 58 },
+    { suffix: 's',   label: '南側台地',     d: 1650, brg: 180, alt: 52 },
+    { suffix: 'sw',  label: '南西展望',     d: 2100, brg: 225, alt: 62 },
+    { suffix: 'w',   label: '西側高台',     d: 2600, brg: 270, alt: 68 },
+    { suffix: 'nw',  label: '北西稜線',     d: 3200, brg: 315, alt: 82 },
+    { suffix: 'ene', label: '東北東中継所', d: 4200, brg: 68,  alt: 95 },
+    { suffix: 'wsw', label: '西南西丘陵',   d: 5200, brg: 248, alt: 88 }
   ];
 
-  var NATIONAL_PEAKS = [
-    { id: 'rishiri',   name: '利尻山',     lat: 45.1785, lon: 141.2420, alt: 1721 },
-    { id: 'daisetsu',  name: '大雪山',     lat: 43.6636, lon: 142.8541, alt: 2291 },
-    { id: 'yotei',     name: '羊蹄山',     lat: 42.8268, lon: 140.8065, alt: 1898 },
-    { id: 'iwaki',     name: '岩木山',     lat: 40.6560, lon: 140.3031, alt: 1625 },
-    { id: 'iwate',     name: '岩手山',     lat: 39.8527, lon: 141.0010, alt: 2038 },
-    { id: 'chokai',    name: '鳥海山',     lat: 39.0994, lon: 140.0489, alt: 2236 },
-    { id: 'zao',       name: '蔵王山',     lat: 38.1438, lon: 140.4398, alt: 1841 },
-    { id: 'bandai',    name: '磐梯山',     lat: 37.6009, lon: 140.0722, alt: 1816 },
-    { id: 'tsukuba',   name: '筑波山',     lat: 36.2254, lon: 140.1068, alt: 877 },
-    { id: 'nantai',    name: '男体山',     lat: 36.7650, lon: 139.4907, alt: 2486 },
-    { id: 'asama',     name: '浅間山',     lat: 36.4072, lon: 138.5197, alt: 2568 },
-    { id: 'fuji',      name: '富士山',     lat: 35.3629, lon: 138.7309, alt: 3776 },
-    { id: 'tateyama',  name: '立山',       lat: 36.5732, lon: 137.6179, alt: 3015 },
-    { id: 'yari',      name: '槍ヶ岳',     lat: 36.3420, lon: 137.6477, alt: 3180 },
-    { id: 'hotaka',    name: '奥穂高岳',   lat: 36.2892, lon: 137.6480, alt: 3190 },
-    { id: 'norikura',  name: '乗鞍岳',     lat: 36.1065, lon: 137.5536, alt: 3026 },
-    { id: 'ontake',    name: '御嶽山',     lat: 35.8930, lon: 137.4807, alt: 3067 },
-    { id: 'kita',      name: '北岳',       lat: 35.6746, lon: 138.2388, alt: 3193 },
-    { id: 'ena',       name: '恵那山',     lat: 35.4431, lon: 137.5979, alt: 2191 },
-    { id: 'hakusan',   name: '白山',       lat: 36.1551, lon: 136.7715, alt: 2702 },
-    { id: 'ibuki',     name: '伊吹山',     lat: 35.4178, lon: 136.4065, alt: 1377 },
-    { id: 'meieki',    name: '名駅ビル群', lat: 35.1709, lon: 136.8815, alt: 247 },
-    { id: 'daisen',    name: '大山',       lat: 35.3711, lon: 133.5400, alt: 1729 },
-    { id: 'ishizuchi', name: '石鎚山',     lat: 33.7677, lon: 133.1151, alt: 1982 },
-    { id: 'kuju',      name: '九重山',     lat: 33.0821, lon: 131.2409, alt: 1791 },
-    { id: 'aso',       name: '阿蘇山',     lat: 32.8843, lon: 131.1039, alt: 1592 },
-    { id: 'miyanoura', name: '宮之浦岳',   lat: 30.3633, lon: 130.5044, alt: 1936 }
+  // 遠くのランドマーク：標高の高い山岳群（常時カタログへ統合）
+  var FAR_HIGH_PEAKS = [
+    { id: 'far_fuji',       name: '富士山',     lat: 35.3629, lon: 138.7309, alt: 3776 },
+    { id: 'far_kita',       name: '北岳',       lat: 35.6746, lon: 138.2388, alt: 3193 },
+    { id: 'far_hotaka',     name: '奥穂高岳',   lat: 36.2892, lon: 137.6480, alt: 3190 },
+    { id: 'far_aino',       name: '間ノ岳',     lat: 35.6460, lon: 138.2283, alt: 3190 },
+    { id: 'far_yari',       name: '槍ヶ岳',     lat: 36.3420, lon: 137.6477, alt: 3180 },
+    { id: 'far_warusawa',   name: '悪沢岳',     lat: 35.5008, lon: 138.1824, alt: 3141 },
+    { id: 'far_akaishi',    name: '赤石岳',     lat: 35.4612, lon: 138.1573, alt: 3121 },
+    { id: 'far_ontake',     name: '御嶽山',     lat: 35.8930, lon: 137.4807, alt: 3067 },
+    { id: 'far_shiomi',     name: '塩見岳',     lat: 35.5731, lon: 138.1836, alt: 3052 },
+    { id: 'far_senjo',      name: '仙丈ヶ岳',   lat: 35.7200, lon: 138.1837, alt: 3033 },
+    { id: 'far_norikura',   name: '乗鞍岳',     lat: 36.1065, lon: 137.5536, alt: 3026 },
+    { id: 'far_tateyama',   name: '立山',       lat: 36.5732, lon: 137.6179, alt: 3015 },
+    { id: 'far_hijiri',     name: '聖岳',       lat: 35.4225, lon: 138.1397, alt: 3013 },
+    { id: 'far_tsurugi',    name: '剱岳',       lat: 36.6233, lon: 137.6171, alt: 2999 },
+    { id: 'far_kaikoma',    name: '甲斐駒ヶ岳', lat: 35.7579, lon: 138.2368, alt: 2967 },
+    { id: 'far_kisokoma',   name: '木曽駒ヶ岳', lat: 35.7895, lon: 137.8046, alt: 2956 },
+    { id: 'far_shirouma',   name: '白馬岳',     lat: 36.7586, lon: 137.7585, alt: 2932 },
+    { id: 'far_yakushi',    name: '薬師岳',     lat: 36.4688, lon: 137.5448, alt: 2926 },
+    { id: 'far_yatsu',      name: '赤岳',       lat: 35.9708, lon: 138.3702, alt: 2899 },
+    { id: 'far_kashimayari',name: '鹿島槍ヶ岳', lat: 36.6245, lon: 137.7470, alt: 2889 },
+    { id: 'far_utsugi',     name: '空木岳',     lat: 35.7190, lon: 137.8171, alt: 2864 },
+    { id: 'far_jonen',      name: '常念岳',     lat: 36.3255, lon: 137.7276, alt: 2857 },
+    { id: 'far_hooh',       name: '鳳凰山',     lat: 35.7017, lon: 138.3047, alt: 2841 },
+    { id: 'far_hakusan',    name: '白山',       lat: 36.1551, lon: 136.7715, alt: 2702 }
+  ];
+
+  var PREFECTURES = [
+    { code: 'hokkaido', name: '北海道', lat: 43.0642, lon: 141.3469, landmarks: [
+      { id: 'lm_sapporo_tv', name: 'さっぽろテレビ塔', lat: 43.0611, lon: 141.3564, alt: 147 },
+      { id: 'lm_moiwa',      name: '藻岩山',           lat: 43.0258, lon: 141.3236, alt: 531 },
+      { id: 'lm_yotei',      name: '羊蹄山',           lat: 42.8268, lon: 140.8065, alt: 1898 }
+    ]},
+    { code: 'aomori', name: '青森', lat: 40.8244, lon: 140.7400, landmarks: [
+      { id: 'lm_iwaki',   name: '岩木山',   lat: 40.6560, lon: 140.3031, alt: 1625 },
+      { id: 'lm_hakkoda', name: '八甲田山', lat: 40.6585, lon: 140.8783, alt: 1585 }
+    ]},
+    { code: 'iwate', name: '岩手', lat: 39.7036, lon: 141.1527, landmarks: [
+      { id: 'lm_iwate',     name: '岩手山',   lat: 39.8527, lon: 141.0010, alt: 2038 },
+      { id: 'lm_hayachine', name: '早池峰山', lat: 39.5584, lon: 141.4890, alt: 1917 }
+    ]},
+    { code: 'miyagi', name: '宮城', lat: 38.2688, lon: 140.8721, landmarks: [
+      { id: 'lm_zao', name: '蔵王山', lat: 38.1438, lon: 140.4398, alt: 1841 }
+    ]},
+    { code: 'akita', name: '秋田', lat: 39.7186, lon: 140.1024, landmarks: [
+      { id: 'lm_chokai', name: '鳥海山', lat: 39.0994, lon: 140.0489, alt: 2236 }
+    ]},
+    { code: 'yamagata', name: '山形', lat: 38.2404, lon: 140.3633, landmarks: [
+      { id: 'lm_gassan', name: '月山', lat: 38.5491, lon: 140.0269, alt: 1984 }
+    ]},
+    { code: 'fukushima', name: '福島', lat: 37.7503, lon: 140.4676, landmarks: [
+      { id: 'lm_bandai', name: '磐梯山', lat: 37.6009, lon: 140.0722, alt: 1816 }
+    ]},
+    { code: 'ibaraki', name: '茨城', lat: 36.3418, lon: 140.4468, landmarks: [
+      { id: 'lm_tsukuba', name: '筑波山', lat: 36.2254, lon: 140.1068, alt: 877 }
+    ]},
+    { code: 'tochigi', name: '栃木', lat: 36.5657, lon: 139.8836, landmarks: [
+      { id: 'lm_nantai', name: '男体山', lat: 36.7650, lon: 139.4907, alt: 2486 }
+    ]},
+    { code: 'gunma', name: '群馬', lat: 36.3911, lon: 139.0608, landmarks: [
+      { id: 'lm_akagi', name: '赤城山', lat: 36.5603, lon: 139.1933, alt: 1828 }
+    ]},
+    { code: 'saitama', name: '埼玉', lat: 35.8617, lon: 139.6455, landmarks: [
+      { id: 'lm_ryokami', name: '両神山', lat: 36.0234, lon: 138.8412, alt: 1723 }
+    ]},
+    { code: 'chiba', name: '千葉', lat: 35.6074, lon: 140.1065, landmarks: [
+      { id: 'lm_nokogiri', name: '鋸山', lat: 35.1617, lon: 139.8358, alt: 329 }
+    ]},
+    { code: 'tokyo', name: '東京', lat: 35.6895, lon: 139.6917, landmarks: [
+      { id: 'lm_skytree',  name: '東京スカイツリー', lat: 35.7101, lon: 139.8107, alt: 634 },
+      { id: 'lm_kumotori', name: '雲取山',           lat: 35.8556, lon: 138.9440, alt: 2017 }
+    ]},
+    { code: 'kanagawa', name: '神奈川', lat: 35.4478, lon: 139.6425, landmarks: [
+      { id: 'lm_tanzawa', name: '丹沢山', lat: 35.4743, lon: 139.1628, alt: 1673 }
+    ]},
+    { code: 'niigata', name: '新潟', lat: 37.9026, lon: 139.0232, landmarks: [
+      { id: 'lm_myoko', name: '妙高山', lat: 36.8913, lon: 138.1134, alt: 2454 }
+    ]},
+    { code: 'toyama', name: '富山', lat: 36.6953, lon: 137.2113, landmarks: [
+      { id: 'lm_tateyama', name: '立山', lat: 36.5732, lon: 137.6179, alt: 3015 }
+    ]},
+    { code: 'ishikawa', name: '石川', lat: 36.5947, lon: 136.6256, landmarks: [
+      { id: 'lm_hakusan', name: '白山', lat: 36.1551, lon: 136.7715, alt: 2702 }
+    ]},
+    { code: 'fukui', name: '福井', lat: 36.0652, lon: 136.2216, landmarks: [
+      { id: 'lm_arashima', name: '荒島岳', lat: 35.9343, lon: 136.6013, alt: 1523 }
+    ]},
+    { code: 'yamanashi', name: '山梨', lat: 35.6642, lon: 138.5684, landmarks: [
+      { id: 'lm_fuji', name: '富士山', lat: 35.3629, lon: 138.7309, alt: 3776 },
+      { id: 'lm_kita', name: '北岳',   lat: 35.6746, lon: 138.2388, alt: 3193 }
+    ]},
+    { code: 'nagano', name: '長野', lat: 36.6513, lon: 138.1810, landmarks: [
+      { id: 'lm_yari',   name: '槍ヶ岳',   lat: 36.3420, lon: 137.6477, alt: 3180 },
+      { id: 'lm_hotaka', name: '奥穂高岳', lat: 36.2892, lon: 137.6480, alt: 3190 }
+    ]},
+    { code: 'gifu', name: '岐阜', lat: 35.3912, lon: 136.7223, landmarks: [
+      { id: 'lm_ontake',   name: '御嶽山', lat: 35.8930, lon: 137.4807, alt: 3067 },
+      { id: 'lm_norikura', name: '乗鞍岳', lat: 36.1065, lon: 137.5536, alt: 3026 }
+    ]},
+    { code: 'shizuoka', name: '静岡', lat: 34.9769, lon: 138.3831, landmarks: [
+      { id: 'lm_nihondaira', name: '日本平', lat: 34.9722, lon: 138.4694, alt: 307 },
+      { id: 'lm_amagi',      name: '天城山', lat: 34.8628, lon: 139.0017, alt: 1406 }
+    ]},
+    { code: 'aichi', name: '愛知', lat: 35.1802, lon: 136.9066, landmarks: [
+      { id: 'lm_meieki',   name: '名駅ビル群',          lat: 35.1709, lon: 136.8815, alt: 247 },
+      { id: 'lm_sanage',   name: '猿投山',              lat: 35.2553, lon: 137.1672, alt: 629 },
+      { id: 'lm_tv_aichi', name: '中部電力MIRAI TOWER', lat: 35.1724, lon: 136.9084, alt: 180 }
+    ]},
+    { code: 'mie', name: '三重', lat: 34.7303, lon: 136.5086, landmarks: [
+      { id: 'lm_gozaisho', name: '御在所岳', lat: 35.0203, lon: 136.4197, alt: 1212 }
+    ]},
+    { code: 'shiga', name: '滋賀', lat: 35.0045, lon: 135.8686, landmarks: [
+      { id: 'lm_ibuki', name: '伊吹山', lat: 35.4178, lon: 136.4065, alt: 1377 }
+    ]},
+    { code: 'kyoto', name: '京都', lat: 35.0116, lon: 135.7681, landmarks: [
+      { id: 'lm_kyoto_tower', name: '京都タワー', lat: 34.9876, lon: 135.7593, alt: 131 }
+    ]},
+    { code: 'osaka', name: '大阪', lat: 34.6863, lon: 135.5200, landmarks: [
+      { id: 'lm_harukas', name: 'あべのハルカス', lat: 34.6462, lon: 135.5136, alt: 300 }
+    ]},
+    { code: 'hyogo', name: '兵庫', lat: 34.6913, lon: 135.1830, landmarks: [
+      { id: 'lm_rokko', name: '六甲山', lat: 34.7786, lon: 135.2636, alt: 931 }
+    ]},
+    { code: 'nara', name: '奈良', lat: 34.6851, lon: 135.8329, landmarks: [
+      { id: 'lm_odaigahara', name: '大台ヶ原山', lat: 34.1852, lon: 136.1092, alt: 1695 }
+    ]},
+    { code: 'wakayama', name: '和歌山', lat: 34.2260, lon: 135.1675, landmarks: [
+      { id: 'lm_koya', name: '高野山', lat: 34.2131, lon: 135.5858, alt: 867 }
+    ]},
+    { code: 'tottori', name: '鳥取', lat: 35.5039, lon: 134.2377, landmarks: [
+      { id: 'lm_daisen', name: '大山', lat: 35.3711, lon: 133.5400, alt: 1729 }
+    ]},
+    { code: 'shimane', name: '島根', lat: 35.4723, lon: 133.0505, landmarks: [
+      { id: 'lm_sanbe', name: '三瓶山', lat: 35.1419, lon: 132.6203, alt: 1126 }
+    ]},
+    { code: 'okayama', name: '岡山', lat: 34.6618, lon: 133.9344, landmarks: [
+      { id: 'lm_washuzan', name: '鷲羽山', lat: 34.4369, lon: 133.8064, alt: 133 }
+    ]},
+    { code: 'hiroshima', name: '広島', lat: 34.3966, lon: 132.4596, landmarks: [
+      { id: 'lm_misen', name: '弥山', lat: 34.2797, lon: 132.3189, alt: 535 }
+    ]},
+    { code: 'yamaguchi', name: '山口', lat: 34.1861, lon: 131.4705, landmarks: [
+      { id: 'lm_akiyoshi', name: '秋吉台', lat: 34.2333, lon: 131.3000, alt: 300 }
+    ]},
+    { code: 'tokushima', name: '徳島', lat: 34.0658, lon: 134.5593, landmarks: [
+      { id: 'lm_tsurugi', name: '剣山', lat: 33.8536, lon: 134.0942, alt: 1955 }
+    ]},
+    { code: 'kagawa', name: '香川', lat: 34.3401, lon: 134.0434, landmarks: [
+      { id: 'lm_shiude', name: '紫雲出山', lat: 34.2050, lon: 133.6458, alt: 352 }
+    ]},
+    { code: 'ehime', name: '愛媛', lat: 33.8392, lon: 132.7657, landmarks: [
+      { id: 'lm_ishizuchi', name: '石鎚山', lat: 33.7677, lon: 133.1151, alt: 1982 }
+    ]},
+    { code: 'kochi', name: '高知', lat: 33.5597, lon: 133.5311, landmarks: [
+      { id: 'lm_godaisan', name: '五台山', lat: 33.5519, lon: 133.5764, alt: 146 }
+    ]},
+    { code: 'fukuoka', name: '福岡', lat: 33.5902, lon: 130.4017, landmarks: [
+      { id: 'lm_fukuoka_tower', name: '福岡タワー', lat: 33.5933, lon: 130.3515, alt: 234 }
+    ]},
+    { code: 'saga', name: '佐賀', lat: 33.2494, lon: 130.2988, landmarks: [
+      { id: 'lm_tengu', name: '多良岳', lat: 32.9806, lon: 130.1819, alt: 996 }
+    ]},
+    { code: 'nagasaki', name: '長崎', lat: 32.7503, lon: 129.8777, landmarks: [
+      { id: 'lm_inasa', name: '稲佐山', lat: 32.7564, lon: 129.8453, alt: 333 }
+    ]},
+    { code: 'kumamoto', name: '熊本', lat: 32.7898, lon: 130.7417, landmarks: [
+      { id: 'lm_aso', name: '阿蘇山', lat: 32.8843, lon: 131.1039, alt: 1592 }
+    ]},
+    { code: 'oita', name: '大分', lat: 33.2382, lon: 131.6126, landmarks: [
+      { id: 'lm_kuju', name: '九重山', lat: 33.0821, lon: 131.2409, alt: 1791 },
+      { id: 'lm_sobo', name: '祖母山', lat: 32.8281, lon: 131.3470, alt: 1756 }
+    ]},
+    { code: 'miyazaki', name: '宮崎', lat: 31.9077, lon: 131.4202, landmarks: [
+      { id: 'lm_takachiho', name: '高千穂峰', lat: 31.8861, lon: 130.9192, alt: 1574 }
+    ]},
+    { code: 'kagoshima', name: '鹿児島', lat: 31.5601, lon: 130.5581, landmarks: [
+      { id: 'lm_sakurajima', name: '桜島',     lat: 31.5819, lon: 130.6572, alt: 1117 },
+      { id: 'lm_kaimon',     name: '開聞岳',   lat: 31.1803, lon: 130.5275, alt: 924 },
+      { id: 'lm_miyanoura',  name: '宮之浦岳', lat: 30.3633, lon: 130.5044, alt: 1936 }
+    ]},
+    { code: 'okinawa', name: '沖縄', lat: 26.2124, lon: 127.6809, landmarks: [
+      { id: 'lm_omoto', name: '於茂登岳', lat: 24.4139, lon: 124.1781, alt: 526 }
+    ]}
   ];
 
   var state = {
     lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon, acc: 25, obsH: 14,
     catOrigin: { lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon },
-    extOrigin: null, extBusy: false, demCache: {}, extNodes: [],
+    prefCode: 'aichi',
     rawYaw: 45, smoothYaw: 45, yawOffset: 0, src: 'manual',
     maxRange: 350000, scale: 'sqrt', curvatureOn: true,
     gpsFollow: false, gpsCount: 0, watchId: null, gpsTimer: null,
@@ -284,90 +447,87 @@
     return { lat: toDeg(lat2), lon: toDeg(lon2) };
   }
 
-  // 国土地理院 標高タイル（z=14, dem5a_png→dem10b_pngフォールバック）をオンデマンド取得
-  function latLonToTile(lat, lon, z) {
-    var n = Math.pow(2, z);
-    var x = Math.floor((lon + 180) / 360 * n);
-    var latRad = toRad(lat);
-    var y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-    return { z: z, x: x, y: y };
-  }
-  function fetchWithTimeout(url, ms) {
-    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
-    return fetch(url, ctrl ? { signal: ctrl.signal } : {}).finally(function () { clearTimeout(timer); });
-  }
-  function queryGsiElevation(lat, lon) {
-    var t = latLonToTile(lat, lon, 14);
-    var key = t.x + ',' + t.y;
-    if (typeof state.demCache[key] === 'number') return Promise.resolve(state.demCache[key]);
-    var url = 'https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/' + t.z + '/' + t.x + '/' + t.y + '.png';
-    return fetchWithTimeout(url, 2500).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.blob();
-    }).then(function (blob) {
-      if (!createImageBitmap) throw new Error('no ImageBitmap');
-      return createImageBitmap(blob);
-    }).then(function (bmp) {
-      var c = document.createElement('canvas');
-      c.width = 1; c.height = 1;
-      var ctx = c.getContext('2d');
-      ctx.drawImage(bmp, -128, -128);
-      var px = ctx.getImageData(0, 0, 1, 1).data;
-      var v = (px[0] << 16) + (px[1] << 8) + px[2];
-      var elev = (v === 0x800000) ? null : (v < 0x800000 ? v * 0.01 : (v - 0x1000000) * 0.01);
-      if (typeof elev === 'number') state.demCache[key] = elev;
-      return elev;
-    }).catch(function () { return null; });
+  function getPrefecture(code) {
+    for (var i = 0; i < PREFECTURES.length; i++) if (PREFECTURES[i].code === code) return PREFECTURES[i];
+    return PREFECTURES[22];
   }
 
-  function fetchExternal(force) {
-    if (state.extBusy) return;
-    if (!force && state.extOrigin && distM(state.extOrigin.lat, state.extOrigin.lon, state.lat, state.lon) < CATALOG_REFRESH_M) return;
-    state.extBusy = true;
-    setBadge('extBadge', 'DEM: 取得中', 'warn');
-    log('外部DEM取得中（現在地＋周辺3点）...');
+  function pickNearestPrefecture(lat, lon) {
+    var best = PREFECTURES[0], bestD = Infinity;
+    for (var i = 0; i < PREFECTURES.length; i++) {
+      var d = distM(lat, lon, PREFECTURES[i].lat, PREFECTURES[i].lon);
+      if (d < bestD) { bestD = d; best = PREFECTURES[i]; }
+    }
+    return best;
+  }
 
-    var probes = [
-      { id: 'ext_self', name: '現在地標高', lat: state.lat, lon: state.lon, isSelf: true },
-      Object.assign({ id: 'ext_ne', name: '北東DEM点' }, offsetLatLon(state.lat, state.lon, 3000, 45)),
-      Object.assign({ id: 'ext_e',  name: '東DEM点' },   offsetLatLon(state.lat, state.lon, 6000, 90))
-    ];
+  function buildPrefNearLandmarks(pref) {
+    return NEAR_TEMPLATES_10.map(function (t) {
+      var pt = offsetLatLon(state.lat, state.lon, t.d, t.brg);
+      return {
+        id: 'near_' + pref.code + '_' + t.suffix,
+        name: pref.name + t.label,
+        pref: pref.name,
+        lat: pt.lat,
+        lon: pt.lon,
+        alt: t.alt
+      };
+    });
+  }
 
-    Promise.all(probes.map(function (p) {
-      return queryGsiElevation(p.lat, p.lon).then(function (alt) { return { p: p, alt: alt }; });
-    })).then(function (results) {
-      var okCount = 0, nodes = [];
-      for (var i = 0; i < results.length; i++) {
-        var r = results[i];
-        if (typeof r.alt === 'number') {
-          okCount++;
-          if (r.p.isSelf) state.obsH = Math.max(2, r.alt + 1.6);
-          else nodes.push({ id: r.p.id, name: r.p.name + '(' + Math.round(r.alt) + 'm)', lat: r.p.lat, lon: r.p.lon, alt: r.alt });
-        }
+  function populateSelectors(selectFirstLandmark) {
+    var prefSel = document.getElementById('prefSelect');
+    if (prefSel.options.length === 0) {
+      for (var i = 0; i < PREFECTURES.length; i++) {
+        var op = document.createElement('option');
+        op.value = PREFECTURES[i].code;
+        op.textContent = PREFECTURES[i].name;
+        prefSel.appendChild(op);
       }
-      state.extNodes = nodes;
-      state.extOrigin = { lat: state.lat, lon: state.lon };
-      if (okCount > 0) {
-        setBadge('extBadge', 'DEM: OK(' + okCount + ')', 'ok');
-        log('外部DEM反映: 観測基準 ' + state.obsH.toFixed(1) + 'm');
-        recompute(true);
-      } else {
-        setBadge('extBadge', 'DEM: 代替', 'warn');
-        log('外部DEM未取得（CORS/圏外）：オフセット計算で継続');
-      }
-    }).finally(function () { state.extBusy = false; });
+    }
+    prefSel.value = state.prefCode;
+    var pref = getPrefecture(state.prefCode);
+    setBadge('prefBadge', '県: ' + pref.name, 'ok');
+
+    var lmSel = document.getElementById('lmSelect');
+    lmSel.innerHTML = '';
+    for (var j = 0; j < pref.landmarks.length; j++) {
+      var lm = pref.landmarks[j];
+      var op2 = document.createElement('option');
+      op2.value = lm.id;
+      op2.textContent = lm.name;
+      lmSel.appendChild(op2);
+    }
+    if (selectFirstLandmark && pref.landmarks.length > 0) {
+      state.selectedId = pref.landmarks[0].id;
+    }
+    if (state.selectedId && lmSel.querySelector('option[value="' + state.selectedId + '"]')) {
+      lmSel.value = state.selectedId;
+    }
+  }
+
+  function syncNearBadge() {
+    if (state.gpsFollow) setBadge('nearBadge', '近傍: ON', 'ok');
+    else setBadge('nearBadge', '近傍: OFF', '');
   }
 
   function rebuildCatalog(force) {
     var moved = distM(state.catOrigin.lat, state.catOrigin.lon, state.lat, state.lon);
     if (!force && state.candidates.length > 0 && moved < CATALOG_REFRESH_M) return;
-    var near = NEAR_TEMPLATES.map(function (x) {
-      var pt = offsetLatLon(state.lat, state.lon, x.d, x.brg);
-      return { id: x.id, name: x.name, lat: pt.lat, lon: pt.lon, alt: x.alt };
+
+    var pref = getPrefecture(state.prefCode);
+    var near10 = state.gpsFollow ? buildPrefNearLandmarks(pref) : [];
+    var prefLms = pref.landmarks.map(function (lm) {
+      return { id: lm.id, name: lm.name, lat: lm.lat, lon: lm.lon, alt: lm.alt, pref: pref.name };
     });
+    var others = [];
+    for (var i = 0; i < PREFECTURES.length; i++) {
+      if (PREFECTURES[i].code === pref.code) continue;
+      var top = PREFECTURES[i].landmarks[0];
+      if (top) others.push({ id: top.id, name: top.name, lat: top.lat, lon: top.lon, alt: top.alt, pref: PREFECTURES[i].name });
+    }
     state.catOrigin = { lat: state.lat, lon: state.lon };
-    state.candidates = near.concat(state.extNodes).concat(NATIONAL_PEAKS);
+    state.candidates = near10.concat(prefLms).concat(others).concat(FAR_HIGH_PEAKS);
   }
 
   function recompute(force) {
@@ -392,7 +552,7 @@
           ? prev
           : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
         state.smoothElev[p.id] = elev;
-        return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
+        return { id: p.id, name: p.name, pref: p.pref || '', lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
       }).sort(function (a, b) { return a.d - b.d; });
 
       for (var i = 0; i < list.length; i++) {
@@ -405,6 +565,7 @@
       }
       state.computed = list;
       updatePeak();
+      syncNearBadge();
       state.lastArMs = 0; state.lastRadarMs = 0;
     } catch (e) { log('recompute ERR: ' + (e && e.message ? e.message : e)); }
   }
@@ -478,7 +639,7 @@
     if (sel) {
       insp.classList.add('show');
       document.getElementById('inspTxt').textContent =
-        sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | 補正-' + Math.round(sel.drop) + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
+        sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
       document.getElementById('btnRef').textContent = state.refId === sel.id ? '基準解除' : '補正基準';
     } else insp.classList.remove('show');
   }
@@ -558,7 +719,10 @@
         if (d <= t.r && d < best) { best = d; pick = t; }
       }
       if (pick) {
-        state.selectedId = pick.id; renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0;
+        state.selectedId = pick.id;
+        var lmSel = document.getElementById('lmSelect');
+        if (lmSel && lmSel.querySelector('option[value="' + pick.id + '"]')) lmSel.value = pick.id;
+        renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0;
         var found = findById(pick.id); log('選択: ' + (found ? found.name : pick.id));
       }
     });
@@ -566,7 +730,28 @@
   bindHit(arC, arHits); bindHit(rdC, rdHits);
 
   window.RadarFinal = {
-    fetchExternal: fetchExternal,
+    selectPrefecture: function (code) {
+      state.prefCode = code;
+      populateSelectors(true);
+      recompute(true);
+      log('県切替: ' + getPrefecture(code).name);
+    },
+    selectLandmark: function (id) {
+      state.selectedId = id;
+      renderHudAndInspector(); state.lastArMs = 0; state.lastRadarMs = 0;
+      var found = findById(id);
+      log('ランドマーク選択: ' + (found ? found.name : id));
+    },
+    faceSelected: function () {
+      var sel = findById(state.selectedId);
+      if (!sel) return;
+      state.src = 'manual';
+      state.smoothYaw = norm360(sel.az - state.yawOffset);
+      state.rawYaw = state.smoothYaw;
+      document.getElementById('yawSlider').value = Math.round(state.smoothYaw);
+      updatePeak(); state.lastArMs = 0; state.lastRadarMs = 0;
+      log(sel.name + ' の方向（' + Math.round(sel.az) + '°）へ向けました');
+    },
     toggleCam: function () {
       var vid = document.getElementById('camVideo');
       if (state.camStream) { state.camStream.getTracks().forEach(function (t) { t.stop(); }); state.camStream = null; vid.style.display = 'none'; log('カメラ停止'); return; }
@@ -587,17 +772,25 @@
     startGps: function () {
       if (!navigator.geolocation) { log('geolocation 非対応'); return; }
       RadarFinal.stopGps();
-      state.gpsFollow = true; setBadge('modeBadge', 'GPS追従', 'ok'); setBadge('gpsBadge', 'GPS: 要求中', 'warn');
+      state.gpsFollow = true;
+      syncNearBadge();
+      setBadge('modeBadge', 'GPS追従', 'ok');
+      setBadge('gpsBadge', 'GPS: 要求中', 'warn');
+      recompute(true);
       clearTimeout(state.gpsTimer);
       state.gpsTimer = setTimeout(function () { if (state.gpsFollow && state.gpsCount === 0) { setBadge('gpsBadge', 'GPS: 応答なし', 'warn'); log('GPS応答なし'); } }, 7000);
       var onOk = function (pos) {
         if (!state.gpsFollow) return;
         clearTimeout(state.gpsTimer); state.gpsCount++;
         state.lat = pos.coords.latitude; state.lon = pos.coords.longitude; state.acc = pos.coords.accuracy || state.acc;
+        var nearPref = pickNearestPrefecture(state.lat, state.lon);
+        if (nearPref.code !== state.prefCode) {
+          state.prefCode = nearPref.code;
+          populateSelectors(true);
+        }
         setBadge('gpsBadge', 'GPS: OK', 'ok');
-        log('GPS追従 #' + state.gpsCount + ': ' + state.lat.toFixed(4) + ', ' + state.lon.toFixed(4));
-        recompute(false);
-        fetchExternal(false);
+        log('GPS追従 #' + state.gpsCount + '（最寄り: ' + nearPref.name + '・近傍10点）');
+        recompute(true);
       };
       var onErr = function (err) { clearTimeout(state.gpsTimer); setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err'); log('GPS失敗: ' + err.message); };
       navigator.geolocation.getCurrentPosition(onOk, onErr, { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 });
@@ -606,7 +799,11 @@
     stopGps: function (reason) {
       state.gpsFollow = false;
       if (state.watchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
-      clearTimeout(state.gpsTimer); setBadge('gpsBadge', 'GPS: 停止', ''); setBadge('modeBadge', '基準固定', 'warn');
+      clearTimeout(state.gpsTimer);
+      setBadge('gpsBadge', 'GPS: 停止', '');
+      setBadge('modeBadge', '基準固定', 'warn');
+      syncNearBadge();
+      recompute(true);
       if (reason) log(reason);
     },
     calibrate: function () {
@@ -626,8 +823,12 @@
   };
 
   window.addEventListener('resize', function () { state.lastArMs = 0; state.lastRadarMs = 0; });
+
+  var initPref = pickNearestPrefecture(state.lat, state.lon);
+  state.prefCode = initPref.code;
+  populateSelectors(true);
   recompute(true); renderHudAndInspector(); renderAr(); renderRadar();
-  log('起動完了（オフセット＋オンデマンドDEM対応）');
+  log('起動完了（高標高 ' + FAR_HIGH_PEAKS.length + '座＋県別10近傍対応）');
 
   function loop(t) {
     try {
