@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（ヨー角強フィルタ版）</title>
+<title>AR超望遠レーダー（近傍方位距離表記版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -202,17 +202,18 @@
     strong: { deadband: 1.8, tauSec: 0.45, maxStepDeg: 18 }
   };
 
+  // 近傍ダミー10点（方位＋距離ベース表記・GPSオン時のみ表示）
   var NEAR_TEMPLATES_10 = [
-    { suffix: 'n',   label: '北側高架',     d: 450,  brg: 0,   alt: 42 },
-    { suffix: 'ne',  label: '北東ビル',     d: 750,  brg: 45,  alt: 64 },
-    { suffix: 'e',   label: '東側鉄塔',     d: 1100, brg: 90,  alt: 70 },
-    { suffix: 'se',  label: '南東丘陵',     d: 1400, brg: 135, alt: 58 },
-    { suffix: 's',   label: '南側台地',     d: 1650, brg: 180, alt: 52 },
-    { suffix: 'sw',  label: '南西展望',     d: 2100, brg: 225, alt: 62 },
-    { suffix: 'w',   label: '西側高台',     d: 2600, brg: 270, alt: 68 },
-    { suffix: 'nw',  label: '北西稜線',     d: 3200, brg: 315, alt: 82 },
-    { suffix: 'ene', label: '東北東中継所', d: 4200, brg: 68,  alt: 95 },
-    { suffix: 'wsw', label: '西南西丘陵',   d: 5200, brg: 248, alt: 88 }
+    { suffix: 'n',   dir: '北',     d: 450,  brg: 0,   alt: 42 },
+    { suffix: 'ne',  dir: '北東',   d: 750,  brg: 45,  alt: 64 },
+    { suffix: 'e',   dir: '東',     d: 1100, brg: 90,  alt: 70 },
+    { suffix: 'se',  dir: '南東',   d: 1400, brg: 135, alt: 58 },
+    { suffix: 's',   dir: '南',     d: 1650, brg: 180, alt: 52 },
+    { suffix: 'sw',  dir: '南西',   d: 2100, brg: 225, alt: 62 },
+    { suffix: 'w',   dir: '西',     d: 2600, brg: 270, alt: 68 },
+    { suffix: 'nw',  dir: '北西',   d: 3200, brg: 315, alt: 82 },
+    { suffix: 'ene', dir: '東北東', d: 4200, brg: 68,  alt: 95 },
+    { suffix: 'wsw', dir: '西南西', d: 5200, brg: 248, alt: 88 }
   ];
 
   var FAR_HIGH_PEAKS = [
@@ -475,8 +476,9 @@
       var pt = offsetLatLon(state.lat, state.lon, t.d, t.brg);
       return {
         id: 'near_' + pref.code + '_' + t.suffix,
-        name: pref.name + t.label,
+        name: t.dir + fmtDist(t.d),
         pref: pref.name,
+        isNearDummy: true,
         lat: pt.lat,
         lon: pt.lon,
         alt: t.alt
@@ -561,7 +563,7 @@
           ? prev
           : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
         state.smoothElev[p.id] = elev;
-        return { id: p.id, name: p.name, pref: p.pref || '', lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
+        return { id: p.id, name: p.name, pref: p.pref || '', isNearDummy: !!p.isNearDummy, lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
       }).sort(function (a, b) { return a.d - b.d; });
 
       for (var i = 0; i < list.length; i++) {
@@ -616,7 +618,6 @@
     var err = diffDeg(state.smoothYaw, raw);
     if (Math.abs(err) < cfg.deadband) return;
 
-    // 磁気スパイク・急変をクランプしてから時間定数EMAで平滑化
     var clampedErr = Math.max(-cfg.maxStepDeg, Math.min(cfg.maxStepDeg, err));
     var alpha = 1 - Math.exp(-dtSec / cfg.tauSec);
     state.smoothYaw = norm360(state.smoothYaw + clampedErr * alpha);
@@ -660,8 +661,9 @@
     var insp = document.getElementById('inspector'), sel = findById(state.selectedId);
     if (sel) {
       insp.classList.add('show');
+      var tag = sel.isNearDummy ? ' [近傍目安]' : '';
       document.getElementById('inspTxt').textContent =
-        sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
+        sel.name + tag + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
       document.getElementById('btnRef').textContent = state.refId === sel.id ? '基準解除' : '補正基準';
     } else insp.classList.remove('show');
   }
@@ -687,11 +689,11 @@
       var x = a.w / 2 + (d / FOV_HALF) * (a.w / 2);
       var y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (a.h * 0.42);
       var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id;
-      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
+      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : c.isNearDummy ? '#94a3b8' : '#38bdf8';
       arX.beginPath(); arX.arc(x, y, isPeak ? 6 : 4, 0, Math.PI * 2); arX.fill();
       if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke(); }
       arX.font = '10px sans-serif'; arX.textAlign = 'center';
-      arX.fillText(c.name + ' ' + fmtDist(c.d), x, y - 8);
+      arX.fillText(c.isNearDummy ? c.name : (c.name + ' ' + fmtDist(c.d)), x, y - 8);
       arHits.push({ id: c.id, x: x, y: y, r: 22 });
     }
     arX.restore();
@@ -720,7 +722,7 @@
       var ang = -Math.PI / 2 + toRad(diffDeg(h, c.az));
       var x = cx + Math.cos(ang) * rn * maxR, y = cy + Math.sin(ang) * rn * maxR;
       var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id, isRef = state.refId === c.id;
-      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
+      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : c.isNearDummy ? '#94a3b8' : '#38bdf8';
       rdX.beginPath(); rdX.arc(x, y, isPeak ? 6 : 4.2, 0, Math.PI * 2); rdX.fill();
       if (isSel) { rdX.strokeStyle = '#fff'; rdX.lineWidth = 2; rdX.beginPath(); rdX.arc(x, y, 10, 0, Math.PI * 2); rdX.stroke(); }
       if (isRef) { rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.5; rdX.beginPath(); rdX.arc(x, y, 13, 0, Math.PI * 2); rdX.stroke(); }
@@ -790,7 +792,7 @@
         .then(function (s) { state.camStream = s; vid.srcObject = s; vid.style.display = 'block'; log('背面カメラ起動'); })
         .catch(function (e) { log('カメラ不可: ' + (e && e.message ? e.message : e)); });
     },
-        requestOri: function () {
+    requestOri: function () {
       var DOE = window.DeviceOrientationEvent;
       if (!DOE) { log('DeviceOrientationEvent 非対応'); return; }
       if (typeof DOE.requestPermission === 'function') {
@@ -858,7 +860,7 @@
   state.prefCode = initPref.code;
   populateSelectors(true);
   recompute(true); renderHudAndInspector(); renderAr(); renderRadar();
-  log('起動完了（ヨーフィルタ: 強 / DB 1.8°, τ 0.45s）');
+  log('起動完了（近傍ダミーは方位＋距離表記）');
 
   function loop(t) {
     try {
@@ -872,4 +874,3 @@
 </script>
 </body>
 </html>
- 
