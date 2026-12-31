@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（47都道府県 実在10点版）</title>
+<title>AR超望遠レーダー（GPS県内近傍限定・近傍強調版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -79,6 +79,7 @@
     font-size: 10px; font-weight: 600; cursor: pointer; touch-action: manipulation; pointer-events: auto;
   }
   .chip.active { background: var(--cyan); color: #04131f; border-color: var(--cyan); }
+  .chip.near-active { background: var(--ok); color: #032118; border-color: var(--ok); }
   .controls {
     background: var(--panel); border-top: 1px solid var(--line);
     padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
@@ -112,7 +113,7 @@
         <span id="curvBadge" class="badge ok" style="cursor:pointer;" onclick="RadarFinal.toggleCurv()">曲率: ON</span>
       </div>
       <div style="display:flex;gap:4px;align-items:center;">
-        <span id="nearBadge" class="badge ok">県近傍: 10点</span>
+        <span id="nearBadge" class="badge">県近傍: OFF</span>
         <span id="prefBadge" class="badge ok">県: 愛知</span>
         <span id="offsetBadge" class="badge">補正 +0.0°</span>
         <span id="modeBadge" class="badge warn">基準固定</span>
@@ -145,6 +146,10 @@
   <div class="view" style="border-bottom:none;">
     <canvas id="radarCanvas"></canvas>
     <div class="radar-ui">
+      <div class="grp" id="nearFocusGrp">
+        <button type="button" class="chip active" data-nf="off" onclick="RadarFinal.setNearFocus(false,this)">通常</button>
+        <button type="button" class="chip" data-nf="on" onclick="RadarFinal.setNearFocus(true,this)">近傍強調</button>
+      </div>
       <div class="grp" id="yawFilterGrp">
         <button type="button" class="chip" data-yf="weak" onclick="RadarFinal.setYawFilter('weak',this)">F:弱</button>
         <button type="button" class="chip" data-yf="mid" onclick="RadarFinal.setYawFilter('mid',this)">F:中</button>
@@ -727,7 +732,7 @@
       { id: 'lm_unzen',      name: '平成新山',         lat: 32.7611, lon: 130.2986, alt: 1486 },
       { id: 'lm_fugen',      name: '普賢岳',           lat: 32.7600, lon: 130.2917, alt: 1359 },
       { id: 'lm_yumi',       name: '弓張岳展望台',     lat: 33.1750, lon: 129.6944, alt: 364 },
-      { id: 'lm_hachirō',    name: '八郎岳',           lat: 32.6583, lon: 129.8833, alt: 590 },
+      { id: 'lm_hachiro',    name: '八郎岳',           lat: 32.6583, lon: 129.8833, alt: 590 },
       { id: 'lm_tara_na',    name: '多良岳',           lat: 32.9806, lon: 130.1819, alt: 996 },
       { id: 'lm_hirado',     name: '川内峠',           lat: 33.3333, lon: 129.5333, alt: 320 },
       { id: 'lm_onitake_n',  name: '鬼岳',             lat: 32.7056, lon: 128.8167, alt: 315 },
@@ -801,6 +806,7 @@
     catOrigin: { lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon },
     prefCode: 'aichi',
     yawFilter: 'strong',
+    nearOnlyFocus: false,
     rawYaw: 45, smoothYaw: 45, lastOriMs: 0, yawOffset: 0, src: 'manual',
     maxRange: 350000, scale: 'sqrt', curvatureOn: true,
     gpsFollow: false, gpsCount: 0, watchId: null, gpsTimer: null,
@@ -817,6 +823,7 @@
   function diffDeg(a, b) { return ((b - a + 540) % 360) - 180; }
   function fmtDist(m) { return m >= 1000 ? (m / 1000).toFixed(m >= 50000 ? 0 : 1) + 'km' : Math.round(m) + 'm'; }
   function heading() { return norm360(state.smoothYaw + state.yawOffset); }
+  function isNearFocusActive() { return state.gpsFollow && state.nearOnlyFocus; }
 
   function log(msg) {
     var line = '[' + new Date().toTimeString().slice(0, 8) + '] ' + msg;
@@ -859,10 +866,42 @@
     return best;
   }
 
-  function getRealLandmarksForPref(pref) {
-    return pref.landmarks.map(function (lm) {
-      return { id: lm.id, name: lm.name, pref: pref.name, lat: lm.lat, lon: lm.lon, alt: lm.alt };
+  function getGpsInPrefNearLandmarks() {
+    if (!state.gpsFollow) return [];
+    var nearPref = pickNearestPrefecture(state.lat, state.lon);
+    return nearPref.landmarks.map(function (lm) {
+      return {
+        id: lm.id,
+        name: lm.name,
+        pref: nearPref.name,
+        lat: lm.lat,
+        lon: lm.lon,
+        alt: lm.alt,
+        isNearInPref: true
+      };
     });
+  }
+
+  function syncNearFocusUi() {
+    var offBtn = document.querySelector('#nearFocusGrp [data-nf="off"]');
+    var onBtn = document.querySelector('#nearFocusGrp [data-nf="on"]');
+    if (!offBtn || !onBtn) return;
+    offBtn.classList.remove('active', 'near-active');
+    onBtn.classList.remove('active', 'near-active');
+    if (isNearFocusActive()) onBtn.classList.add('near-active');
+    else offBtn.classList.add('active');
+  }
+
+  function syncNearBadge() {
+    if (!state.gpsFollow) {
+      setBadge('nearBadge', '県近傍: OFF', '');
+      syncNearFocusUi();
+      return;
+    }
+    var nearPref = pickNearestPrefecture(state.lat, state.lon);
+    var suffix = state.nearOnlyFocus ? ' [強調]' : '';
+    setBadge('nearBadge', nearPref.name + '近傍: ' + nearPref.landmarks.length + '点' + suffix, 'ok');
+    syncNearFocusUi();
   }
 
   function populateSelectors(selectFirstLandmark) {
@@ -877,21 +916,20 @@
     }
     prefSel.value = state.prefCode;
     var pref = getPrefecture(state.prefCode);
-    var realList = getRealLandmarksForPref(pref);
     setBadge('prefBadge', '県: ' + pref.name, 'ok');
-    setBadge('nearBadge', '県近傍: ' + realList.length + '点', 'ok');
+    syncNearBadge();
 
     var lmSel = document.getElementById('lmSelect');
     lmSel.innerHTML = '';
-    for (var j = 0; j < realList.length; j++) {
-      var lm = realList[j];
+    for (var j = 0; j < pref.landmarks.length; j++) {
+      var lm = pref.landmarks[j];
       var op2 = document.createElement('option');
       op2.value = lm.id;
       op2.textContent = lm.name;
       lmSel.appendChild(op2);
     }
-    if (selectFirstLandmark && realList.length > 0) {
-      state.selectedId = realList[0].id;
+    if (selectFirstLandmark && pref.landmarks.length > 0) {
+      state.selectedId = pref.landmarks[0].id;
     }
     if (state.selectedId && lmSel.querySelector('option[value="' + state.selectedId + '"]')) {
       lmSel.value = state.selectedId;
@@ -902,22 +940,40 @@
     var moved = distM(state.catOrigin.lat, state.catOrigin.lon, state.lat, state.lon);
     if (!force && state.candidates.length > 0 && moved < CATALOG_REFRESH_M) return;
 
-    var pref = getPrefecture(state.prefCode);
-    var realLms = getRealLandmarksForPref(pref);
-    var map = {};
+    var seenIds = {};
     var merged = [];
-    function addAll(arr) {
+    function addUnique(arr, markNear) {
       for (var i = 0; i < arr.length; i++) {
         var p = arr[i];
-        if (!map[p.id]) {
-          map[p.id] = true;
-          merged.push({ id: p.id, name: p.name, pref: p.pref || '', lat: p.lat, lon: p.lon, alt: p.alt });
+        if (seenIds[p.id]) continue;
+        var dupCoord = false;
+        for (var k = 0; k < merged.length; k++) {
+          if (distM(merged[k].lat, merged[k].lon, p.lat, p.lon) < 300) { dupCoord = true; break; }
         }
+        if (dupCoord) continue;
+        seenIds[p.id] = true;
+        merged.push({
+          id: p.id,
+          name: p.name,
+          pref: p.pref || '',
+          lat: p.lat,
+          lon: p.lon,
+          alt: p.alt,
+          isNearInPref: !!markNear
+        });
       }
     }
-    addAll(realLms);
-    for (var i = 0; i < PREFECTURES.length; i++) addAll(PREFECTURES[i].landmarks);
-    addAll(FAR_HIGH_PEAKS);
+
+    if (state.gpsFollow) {
+      addUnique(getGpsInPrefNearLandmarks(), true);
+    }
+    var pref = getPrefecture(state.prefCode);
+    addUnique(pref.landmarks, false);
+    for (var i = 0; i < PREFECTURES.length; i++) {
+      if (PREFECTURES[i].code === pref.code) continue;
+      addUnique(PREFECTURES[i].landmarks.slice(0, 1), false);
+    }
+    addUnique(FAR_HIGH_PEAKS, false);
 
     state.catOrigin = { lat: state.lat, lon: state.lon };
     state.candidates = merged;
@@ -945,7 +1001,10 @@
           ? prev
           : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
         state.smoothElev[p.id] = elev;
-        return { id: p.id, name: p.name, pref: p.pref || '', lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
+        return {
+          id: p.id, name: p.name, pref: p.pref || '', isNearInPref: !!p.isNearInPref,
+          lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false
+        };
       }).sort(function (a, b) { return a.d - b.d; });
 
       for (var i = 0; i < list.length; i++) {
@@ -958,14 +1017,16 @@
       }
       state.computed = list;
       updatePeak();
+      syncNearBadge();
       state.lastArMs = 0; state.lastRadarMs = 0;
     } catch (e) { log('recompute ERR: ' + (e && e.message ? e.message : e)); }
   }
 
   function updatePeak() {
-    var h = heading(), best = null;
+    var h = heading(), best = null, focus = isNearFocusActive();
     for (var i = 0; i < state.computed.length; i++) {
       var c = state.computed[i];
+      if (focus && !c.isNearInPref) continue;
       if (!c.occluded && c.d <= state.maxRange && Math.abs(diffDeg(h, c.az)) <= FOV_HALF) {
         if (!best || c.elev > best.elev) best = c;
       }
@@ -1036,20 +1097,22 @@
     document.getElementById('offsetBadge').textContent = '補正 ' + (state.yawOffset >= 0 ? '+' : '') + state.yawOffset.toFixed(1) + '°';
     document.getElementById('posInfo').textContent = state.lat.toFixed(4) + ', ' + state.lon.toFixed(4);
     document.getElementById('metaTxt').textContent = '±' + Math.round(state.acc) + 'm / ' + state.gpsCount + '回 / ORI:' + state.oriCount;
+    var peakPrefix = isNearFocusActive() ? '近傍最高: ' : '最高: ';
     document.getElementById('peakInfo').textContent = state.fovPeak
-      ? '最高: ' + state.fovPeak.name + ' (' + fmtDist(state.fovPeak.d) + ', θ=' + state.fovPeak.elev.toFixed(2) + '°)'
+      ? peakPrefix + state.fovPeak.name + ' (' + fmtDist(state.fovPeak.d) + ', θ=' + state.fovPeak.elev.toFixed(2) + '°)'
       : '視野内可視最高点: なし';
     var insp = document.getElementById('inspector'), sel = findById(state.selectedId);
     if (sel) {
       insp.classList.add('show');
+      var tag = sel.isNearInPref ? ' [GPS県内近傍]' : '';
       document.getElementById('inspTxt').textContent =
-        sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
+        sel.name + tag + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
       document.getElementById('btnRef').textContent = state.refId === sel.id ? '基準解除' : '補正基準';
     } else insp.classList.remove('show');
   }
 
   function renderAr() {
-    var h = heading(), a = fit(arC);
+    var h = heading(), a = fit(arC), focus = isNearFocusActive();
     arX.save(); arX.scale(a.dpr, a.dpr);
     var vid = document.getElementById('camVideo'), hasCam = vid.style.display === 'block' && vid.readyState >= 2;
     if (!hasCam) {
@@ -1069,18 +1132,27 @@
       var x = a.w / 2 + (d / FOV_HALF) * (a.w / 2);
       var y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (a.h * 0.42);
       var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id;
-      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
-      arX.beginPath(); arX.arc(x, y, isPeak ? 6 : 4, 0, Math.PI * 2); arX.fill();
-      if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke(); }
-      arX.font = '10px sans-serif'; arX.textAlign = 'center';
-      arX.fillText(c.name + ' ' + fmtDist(c.d), x, y - 8);
+      var dimmed = focus && !c.isNearInPref && !isSel;
+      arX.save();
+      arX.globalAlpha = dimmed ? 0.24 : 1;
+      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : c.isNearInPref ? '#34d399' : '#38bdf8';
+      arX.beginPath(); arX.arc(x, y, (focus && c.isNearInPref ? 6.5 : isPeak ? 6 : 4), 0, Math.PI * 2); arX.fill();
+      if (focus && c.isNearInPref) {
+        arX.strokeStyle = '#34d399'; arX.lineWidth = 1.6;
+        arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke();
+      }
+      if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 11, 0, Math.PI * 2); arX.stroke(); }
+      arX.font = (focus && c.isNearInPref) ? 'bold 10px sans-serif' : '10px sans-serif';
+      arX.textAlign = 'center';
+      arX.fillText(c.name + ' ' + fmtDist(c.d), x, y - 9);
+      arX.restore();
       arHits.push({ id: c.id, x: x, y: y, r: 22 });
     }
     arX.restore();
   }
 
   function renderRadar() {
-    var h = heading(), r = fit(rdC);
+    var h = heading(), r = fit(rdC), focus = isNearFocusActive();
     rdX.save(); rdX.scale(r.dpr, r.dpr);
     rdX.fillStyle = '#060f18'; rdX.fillRect(0, 0, r.w, r.h);
     var cx = r.w / 2, cy = r.h * 0.84, maxR = Math.min(r.w * 0.45, r.h * 0.74);
@@ -1092,7 +1164,7 @@
       rdX.beginPath(); rdX.arc(cx, cy, rad, Math.PI, Math.PI * 2); rdX.stroke();
       rdX.fillText(fmtDist(realD), cx + 4, cy - rad + 10);
     }
-    rdX.fillStyle = 'rgba(56,189,248,0.10)';
+    rdX.fillStyle = focus ? 'rgba(52,211,153,0.10)' : 'rgba(56,189,248,0.10)';
     rdX.beginPath(); rdX.moveTo(cx, cy); rdX.arc(cx, cy, maxR, -Math.PI / 2 - toRad(FOV_HALF), -Math.PI / 2 + toRad(FOV_HALF)); rdX.closePath(); rdX.fill();
     rdHits.length = 0;
     for (var i = 0; i < state.computed.length; i++) {
@@ -1102,12 +1174,21 @@
       var ang = -Math.PI / 2 + toRad(diffDeg(h, c.az));
       var x = cx + Math.cos(ang) * rn * maxR, y = cy + Math.sin(ang) * rn * maxR;
       var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id, isRef = state.refId === c.id;
-      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
-      rdX.beginPath(); rdX.arc(x, y, isPeak ? 6 : 4.2, 0, Math.PI * 2); rdX.fill();
-      if (isSel) { rdX.strokeStyle = '#fff'; rdX.lineWidth = 2; rdX.beginPath(); rdX.arc(x, y, 10, 0, Math.PI * 2); rdX.stroke(); }
-      if (isRef) { rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.5; rdX.beginPath(); rdX.arc(x, y, 13, 0, Math.PI * 2); rdX.stroke(); }
-      rdX.font = isSel ? 'bold 10px sans-serif' : '9px sans-serif'; rdX.textAlign = 'center';
-      rdX.fillText(c.name, x, y - 8);
+      var dimmed = focus && !c.isNearInPref && !isSel && !isRef;
+      rdX.save();
+      rdX.globalAlpha = dimmed ? 0.22 : 1;
+      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : c.isNearInPref ? '#34d399' : '#38bdf8';
+      rdX.beginPath(); rdX.arc(x, y, (focus && c.isNearInPref ? 6.5 : isPeak ? 6 : 4.2), 0, Math.PI * 2); rdX.fill();
+      if (focus && c.isNearInPref) {
+        rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.6;
+        rdX.beginPath(); rdX.arc(x, y, 10.5, 0, Math.PI * 2); rdX.stroke();
+      }
+      if (isSel) { rdX.strokeStyle = '#fff'; rdX.lineWidth = 2; rdX.beginPath(); rdX.arc(x, y, 11, 0, Math.PI * 2); rdX.stroke(); }
+      if (isRef) { rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.5; rdX.beginPath(); rdX.arc(x, y, 14, 0, Math.PI * 2); rdX.stroke(); }
+      rdX.font = (isSel || (focus && c.isNearInPref)) ? 'bold 10px sans-serif' : '9px sans-serif';
+      rdX.textAlign = 'center';
+      rdX.fillText(c.name, x, y - 9);
+      rdX.restore();
       rdHits.push({ id: c.id, x: x, y: y, r: 24 });
     }
     rdX.fillStyle = '#34d399'; rdX.beginPath(); rdX.arc(cx, cy, 4.5, 0, Math.PI * 2); rdX.fill();
@@ -1134,6 +1215,18 @@
   bindHit(arC, arHits); bindHit(rdC, rdHits);
 
   window.RadarFinal = {
+    setNearFocus: function (enabled) {
+      state.nearOnlyFocus = !!enabled;
+      if (state.nearOnlyFocus && !state.gpsFollow) {
+        log('近傍強調はGPSオン時に有効になります（現在は通常表示）');
+      } else {
+        log(state.nearOnlyFocus ? '最寄り県内近傍点を強調表示' : '通常表示へ戻しました');
+      }
+      syncNearBadge();
+      updatePeak();
+      renderHudAndInspector();
+      state.lastArMs = 0; state.lastRadarMs = 0;
+    },
     setYawFilter: function (mode, btn) {
       if (!YAW_FILTER_PRESETS[mode]) return;
       state.yawFilter = mode;
@@ -1185,6 +1278,7 @@
       if (!navigator.geolocation) { log('geolocation 非対応'); return; }
       RadarFinal.stopGps();
       state.gpsFollow = true;
+      syncNearBadge();
       setBadge('modeBadge', 'GPS追従', 'ok');
       setBadge('gpsBadge', 'GPS: 要求中', 'warn');
       recompute(true);
@@ -1200,7 +1294,7 @@
           populateSelectors(true);
         }
         setBadge('gpsBadge', 'GPS: OK', 'ok');
-        log('GPS追従 #' + state.gpsCount + '（最寄り: ' + nearPref.name + '）');
+        log('GPS追従 #' + state.gpsCount + '（最寄り: ' + nearPref.name + '・県内近傍のみ）');
         recompute(true);
       };
       var onErr = function (err) { clearTimeout(state.gpsTimer); setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err'); log('GPS失敗: ' + err.message); };
@@ -1213,6 +1307,7 @@
       clearTimeout(state.gpsTimer);
       setBadge('gpsBadge', 'GPS: 停止', '');
       setBadge('modeBadge', '基準固定', 'warn');
+      syncNearBadge();
       recompute(true);
       if (reason) log(reason);
     },
@@ -1238,7 +1333,7 @@
   state.prefCode = initPref.code;
   populateSelectors(true);
   recompute(true); renderHudAndInspector(); renderAr(); renderRadar();
-  log('起動完了（47都道府県 各県10点の実在ランドマーク）');
+  log('起動完了（GPSオン時のみ最寄り県内の近傍点を表示・強調可）');
 
   function loop(t) {
     try {
