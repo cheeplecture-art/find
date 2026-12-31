@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（近傍方位距離表記版）</title>
+<title>AR超望遠レーダー（47都道府県 実在10点版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -112,7 +112,7 @@
         <span id="curvBadge" class="badge ok" style="cursor:pointer;" onclick="RadarFinal.toggleCurv()">曲率: ON</span>
       </div>
       <div style="display:flex;gap:4px;align-items:center;">
-        <span id="nearBadge" class="badge">近傍: OFF</span>
+        <span id="nearBadge" class="badge ok">県近傍: 10点</span>
         <span id="prefBadge" class="badge ok">県: 愛知</span>
         <span id="offsetBadge" class="badge">補正 +0.0°</span>
         <span id="modeBadge" class="badge warn">基準固定</span>
@@ -202,20 +202,6 @@
     strong: { deadband: 1.8, tauSec: 0.45, maxStepDeg: 18 }
   };
 
-  // 近傍ダミー10点（方位＋距離ベース表記・GPSオン時のみ表示）
-  var NEAR_TEMPLATES_10 = [
-    { suffix: 'n',   dir: '北',     d: 450,  brg: 0,   alt: 42 },
-    { suffix: 'ne',  dir: '北東',   d: 750,  brg: 45,  alt: 64 },
-    { suffix: 'e',   dir: '東',     d: 1100, brg: 90,  alt: 70 },
-    { suffix: 'se',  dir: '南東',   d: 1400, brg: 135, alt: 58 },
-    { suffix: 's',   dir: '南',     d: 1650, brg: 180, alt: 52 },
-    { suffix: 'sw',  dir: '南西',   d: 2100, brg: 225, alt: 62 },
-    { suffix: 'w',   dir: '西',     d: 2600, brg: 270, alt: 68 },
-    { suffix: 'nw',  dir: '北西',   d: 3200, brg: 315, alt: 82 },
-    { suffix: 'ene', dir: '東北東', d: 4200, brg: 68,  alt: 95 },
-    { suffix: 'wsw', dir: '西南西', d: 5200, brg: 248, alt: 88 }
-  ];
-
   var FAR_HIGH_PEAKS = [
     { id: 'far_fuji',       name: '富士山',     lat: 35.3629, lon: 138.7309, alt: 3776 },
     { id: 'far_kita',       name: '北岳',       lat: 35.6746, lon: 138.2388, alt: 3193 },
@@ -247,157 +233,566 @@
     { code: 'hokkaido', name: '北海道', lat: 43.0642, lon: 141.3469, landmarks: [
       { id: 'lm_sapporo_tv', name: 'さっぽろテレビ塔', lat: 43.0611, lon: 141.3564, alt: 147 },
       { id: 'lm_moiwa',      name: '藻岩山',           lat: 43.0258, lon: 141.3236, alt: 531 },
-      { id: 'lm_yotei',      name: '羊蹄山',           lat: 42.8268, lon: 140.8065, alt: 1898 }
+      { id: 'lm_yotei',      name: '羊蹄山',           lat: 42.8268, lon: 140.8065, alt: 1898 },
+      { id: 'lm_asahidake',  name: '旭岳',             lat: 43.6636, lon: 142.8544, alt: 2291 },
+      { id: 'lm_teine',      name: '手稲山',           lat: 43.0747, lon: 141.1922, alt: 1023 },
+      { id: 'lm_hakodate',   name: '函館山',           lat: 41.7594, lon: 140.7047, alt: 334 },
+      { id: 'lm_tarumae',    name: '樽前山',           lat: 42.6886, lon: 141.3814, alt: 1041 },
+      { id: 'lm_tokachi',    name: '十勝岳',           lat: 43.4183, lon: 142.6861, alt: 2077 },
+      { id: 'lm_rishu',      name: '利尻山',           lat: 45.1819, lon: 141.2422, alt: 1721 },
+      { id: 'lm_meakan',     name: '雌阿寒岳',         lat: 43.3856, lon: 144.0119, alt: 1499 }
     ]},
     { code: 'aomori', name: '青森', lat: 40.8244, lon: 140.7400, landmarks: [
-      { id: 'lm_iwaki',   name: '岩木山',   lat: 40.6560, lon: 140.3031, alt: 1625 },
-      { id: 'lm_hakkoda', name: '八甲田山', lat: 40.6585, lon: 140.8783, alt: 1585 }
+      { id: 'lm_iwaki',       name: '岩木山',           lat: 40.6560, lon: 140.3031, alt: 1625 },
+      { id: 'lm_hakkoda',     name: '八甲田山',         lat: 40.6585, lon: 140.8783, alt: 1585 },
+      { id: 'lm_aspam',       name: 'アスパム展望台',   lat: 40.8294, lon: 140.7397, alt: 76 },
+      { id: 'lm_osorezan',    name: '釜臥山',           lat: 41.3008, lon: 141.1322, alt: 879 },
+      { id: 'lm_shirakami',   name: '白神岳',           lat: 40.4767, lon: 140.0258, alt: 1232 },
+      { id: 'lm_takayama_ao', name: '高山稲荷展望台',   lat: 40.9614, lon: 140.3358, alt: 45 },
+      { id: 'lm_tachimachi',  name: '立待岬',           lat: 41.5319, lon: 140.9228, alt: 90 },
+      { id: 'lm_owaki',       name: '大岳',             lat: 40.6585, lon: 140.8783, alt: 1585 },
+      { id: 'lm_nakayama_ao', name: '中山峠展望台',     lat: 41.1244, lon: 140.6542, alt: 320 },
+      { id: 'lm_aomori_bay',  name: '青森ベイブリッジ', lat: 40.8300, lon: 140.7350, alt: 65 }
     ]},
     { code: 'iwate', name: '岩手', lat: 39.7036, lon: 141.1527, landmarks: [
-      { id: 'lm_iwate',     name: '岩手山',   lat: 39.8527, lon: 141.0010, alt: 2038 },
-      { id: 'lm_hayachine', name: '早池峰山', lat: 39.5584, lon: 141.4890, alt: 1917 }
+      { id: 'lm_iwate',      name: '岩手山',           lat: 39.8527, lon: 141.0010, alt: 2038 },
+      { id: 'lm_hayachine',  name: '早池峰山',         lat: 39.5584, lon: 141.4890, alt: 1917 },
+      { id: 'lm_morioka_tv', name: '盛岡テレビ塔',     lat: 39.6714, lon: 141.1639, alt: 290 },
+      { id: 'lm_hachimantai',name: '八幡平',           lat: 39.9511, lon: 140.8542, alt: 1613 },
+      { id: 'lm_yakushi_iw', name: '薬師岳',           lat: 39.8403, lon: 141.0169, alt: 1641 },
+      { id: 'lm_goyo',       name: '五葉山',           lat: 39.2058, lon: 141.7347, alt: 1351 },
+      { id: 'lm_kurikoma',   name: '栗駒山',           lat: 38.9628, lon: 140.7889, alt: 1626 },
+      { id: 'lm_takamori',   name: '高森高原',         lat: 39.5142, lon: 141.7178, alt: 730 },
+      { id: 'lm_ishigami',   name: '石神の丘展望台',   lat: 39.8658, lon: 141.1536, alt: 320 },
+      { id: 'lm_sanriku_iw', name: '鵜の巣断崖',       lat: 39.5389, lon: 141.9764, alt: 200 }
     ]},
     { code: 'miyagi', name: '宮城', lat: 38.2688, lon: 140.8721, landmarks: [
-      { id: 'lm_zao', name: '蔵王山', lat: 38.1438, lon: 140.4398, alt: 1841 }
+      { id: 'lm_zao',         name: '蔵王山',           lat: 38.1438, lon: 140.4398, alt: 1841 },
+      { id: 'lm_sendai_ss',   name: 'SS30展望フロア',   lat: 38.2611, lon: 140.8806, alt: 180 },
+      { id: 'lm_aer',         name: 'アエル展望台',     lat: 38.2650, lon: 140.8825, alt: 145 },
+      { id: 'lm_izumi',       name: '泉ヶ岳',           lat: 38.3931, lon: 140.7131, alt: 1175 },
+      { id: 'lm_funagata',    name: '船形山',           lat: 38.4500, lon: 140.5778, alt: 1500 },
+      { id: 'lm_ogura',       name: '大倉山',           lat: 38.2947, lon: 140.5944, alt: 690 },
+      { id: 'lm_matsushima',  name: '西行戻しの松公園', lat: 38.3742, lon: 141.0764, alt: 55 },
+      { id: 'lm_kinkasan',    name: '金華山',           lat: 38.2969, lon: 141.5644, alt: 445 },
+      { id: 'lm_abukuma_mi',  name: '日和山',           lat: 38.4167, lon: 141.3186, alt: 55 },
+      { id: 'lm_sendai_mt',   name: '太白山',           lat: 38.2156, lon: 140.8375, alt: 321 }
     ]},
     { code: 'akita', name: '秋田', lat: 39.7186, lon: 140.1024, landmarks: [
-      { id: 'lm_chokai', name: '鳥海山', lat: 39.0994, lon: 140.0489, alt: 2236 }
+      { id: 'lm_chokai',     name: '鳥海山',           lat: 39.0994, lon: 140.0489, alt: 2236 },
+      { id: 'lm_akita_port', name: 'セリオンタワー',   lat: 39.7825, lon: 140.0528, alt: 143 },
+      { id: 'lm_moriyoshi',  name: '森吉山',           lat: 39.9742, lon: 140.5472, alt: 1454 },
+      { id: 'lm_komagatake', name: '秋田駒ヶ岳',       lat: 39.7611, lon: 140.8008, alt: 1637 },
+      { id: 'lm_oga_shinzan',name: '男鹿真山',         lat: 39.9469, lon: 139.7850, alt: 563 },
+      { id: 'lm_kanpuzan',   name: '寒風山回転展望台', lat: 39.9369, lon: 139.8819, alt: 355 },
+      { id: 'lm_taihei',     name: '太平山',           lat: 39.8139, lon: 140.3408, alt: 1170 },
+      { id: 'lm_yake',       name: '焼山',             lat: 39.9639, lon: 140.7611, alt: 1366 },
+      { id: 'lm_kamu',       name: '神室山',           lat: 38.8361, lon: 140.4861, alt: 1365 },
+      { id: 'lm_tazawa_obs', name: '御座石展望台',     lat: 39.7089, lon: 140.7031, alt: 280 }
     ]},
     { code: 'yamagata', name: '山形', lat: 38.2404, lon: 140.3633, landmarks: [
-      { id: 'lm_gassan', name: '月山', lat: 38.5491, lon: 140.0269, alt: 1984 }
+      { id: 'lm_gassan',      name: '月山',             lat: 38.5491, lon: 140.0269, alt: 1984 },
+      { id: 'lm_zao_kuma',    name: '蔵王熊野岳',       lat: 38.1439, lon: 140.4397, alt: 1841 },
+      { id: 'lm_asahi_ya',    name: '大朝日岳',         lat: 38.2650, lon: 139.9278, alt: 1870 },
+      { id: 'lm_iide',        name: '飯豊山',           lat: 37.8539, lon: 139.7114, alt: 2105 },
+      { id: 'lm_haguro',      name: '羽黒山',           lat: 38.7044, lon: 139.9756, alt: 414 },
+      { id: 'lm_yamadera',    name: '山寺五大堂',       lat: 38.3125, lon: 140.4369, alt: 350 },
+      { id: 'lm_kajo',        name: '霞城公園展望台',   lat: 38.2572, lon: 140.3264, alt: 155 },
+      { id: 'lm_banjyo',      name: '磐梯朝日展望台',   lat: 38.3531, lon: 140.1819, alt: 480 },
+      { id: 'lm_ryuzan',      name: '龍山',             lat: 38.1742, lon: 140.4017, alt: 1363 },
+      { id: 'lm_hakutaka',    name: '白鷹山',           lat: 38.1511, lon: 140.0958, alt: 994 }
     ]},
     { code: 'fukushima', name: '福島', lat: 37.7503, lon: 140.4676, landmarks: [
-      { id: 'lm_bandai', name: '磐梯山', lat: 37.6009, lon: 140.0722, alt: 1816 }
+      { id: 'lm_bandai',     name: '磐梯山',           lat: 37.6009, lon: 140.0722, alt: 1816 },
+      { id: 'lm_hiuchigatake',name: '燧ヶ岳',         lat: 36.9547, lon: 139.2853, alt: 2356 },
+      { id: 'lm_adatarayama',name: '安達太良山',       lat: 37.6219, lon: 140.2850, alt: 1700 },
+      { id: 'lm_azuma',      name: '一切経山',         lat: 37.7311, lon: 140.2450, alt: 1949 },
+      { id: 'lm_koriyama_bp',name: 'ビッグアイ展望台', lat: 37.3986, lon: 140.3869, alt: 235 },
+      { id: 'lm_tsuruga',    name: '飯盛山展望台',     lat: 37.5064, lon: 139.9519, alt: 310 },
+      { id: 'lm_soma_mt',    name: '霊山',             lat: 37.7689, lon: 140.6542, alt: 825 },
+      { id: 'lm_iwaki_fu',   name: '湯ノ岳',           lat: 37.0181, lon: 140.7611, alt: 594 },
+      { id: 'lm_abukuma_fu', name: '宇津峰',           lat: 37.2747, lon: 140.4539, alt: 677 },
+      { id: 'lm_nishiazuma', name: '西吾妻山',         lat: 37.7328, lon: 140.1408, alt: 2035 }
     ]},
     { code: 'ibaraki', name: '茨城', lat: 36.3418, lon: 140.4468, landmarks: [
-      { id: 'lm_tsukuba', name: '筑波山', lat: 36.2254, lon: 140.1068, alt: 877 }
+      { id: 'lm_tsukuba',    name: '筑波山',           lat: 36.2254, lon: 140.1068, alt: 877 },
+      { id: 'lm_yamizo',     name: '八溝山',           lat: 36.9306, lon: 140.2703, alt: 1022 },
+      { id: 'lm_ushiku',     name: '牛久大仏展望',     lat: 35.9822, lon: 140.2203, alt: 120 },
+      { id: 'lm_oarai',      name: '大洗マリンタワー', lat: 36.3106, lon: 140.5736, alt: 85 },
+      { id: 'lm_kaba',       name: '加波山',           lat: 36.3069, lon: 140.1583, alt: 709 },
+      { id: 'lm_fukuroda',   name: '生瀬富士',         lat: 36.7744, lon: 140.3714, alt: 406 },
+      { id: 'lm_kairaku',    name: '好文亭',           lat: 36.3736, lon: 140.4547, alt: 55 },
+      { id: 'lm_tsukuba_nw', name: '女体山',           lat: 36.2356, lon: 140.1142, alt: 877 },
+      { id: 'lm_hitachi',    name: '神峰山',           lat: 36.6203, lon: 140.6169, alt: 598 },
+      { id: 'lm_kasama',     name: '愛宕山',           lat: 36.3514, lon: 140.1939, alt: 306 }
     ]},
     { code: 'tochigi', name: '栃木', lat: 36.5657, lon: 139.8836, landmarks: [
-      { id: 'lm_nantai', name: '男体山', lat: 36.7650, lon: 139.4907, alt: 2486 }
+      { id: 'lm_nantai',     name: '男体山',           lat: 36.7650, lon: 139.4907, alt: 2486 },
+      { id: 'lm_nikko_sh',   name: '日光白根山',       lat: 36.7986, lon: 139.3761, alt: 2578 },
+      { id: 'lm_nasu',       name: '茶臼岳',           lat: 37.1258, lon: 139.9667, alt: 1915 },
+      { id: 'lm_utsunomiya', name: '宇都宮タワー',     lat: 36.5625, lon: 139.8869, alt: 195 },
+      { id: 'lm_kogen',      name: '高原山',           lat: 36.8981, lon: 139.7819, alt: 1795 },
+      { id: 'lm_akechidaira',name: '明智平展望台',     lat: 36.7375, lon: 139.4694, alt: 1473 },
+      { id: 'lm_takahara',   name: '釈迦ヶ岳',         lat: 36.8981, lon: 139.7819, alt: 1795 },
+      { id: 'lm_iwafune',    name: '三毳山',           lat: 36.3372, lon: 139.6347, alt: 229 },
+      { id: 'lm_kochi',      name: '古賀志山',         lat: 36.6094, lon: 139.7825, alt: 583 },
+      { id: 'lm_ashio',      name: '皇海山',           lat: 36.6889, lon: 139.3189, alt: 2144 }
     ]},
     { code: 'gunma', name: '群馬', lat: 36.3911, lon: 139.0608, landmarks: [
-      { id: 'lm_akagi', name: '赤城山', lat: 36.5603, lon: 139.1933, alt: 1828 }
+      { id: 'lm_akagi',      name: '赤城山',           lat: 36.5603, lon: 139.1933, alt: 1828 },
+      { id: 'lm_haruna',     name: '榛名山',           lat: 36.4739, lon: 138.8808, alt: 1449 },
+      { id: 'lm_myogi',      name: '妙義山',           lat: 36.2889, lon: 138.7422, alt: 1104 },
+      { id: 'lm_kusatsu',    name: '草津白根山',       lat: 36.6431, lon: 138.5289, alt: 2160 },
+      { id: 'lm_tanigawa',   name: '谷川岳',           lat: 36.8350, lon: 138.9289, alt: 1977 },
+      { id: 'lm_hotaka_gu',  name: '武尊山',           lat: 36.8064, lon: 139.1336, alt: 2158 },
+      { id: 'lm_maebashi',   name: '群馬県庁展望',     lat: 36.3914, lon: 139.0606, alt: 245 },
+      { id: 'lm_asama_k',    name: '浅間隠山',         lat: 36.4694, lon: 138.6458, alt: 1757 },
+      { id: 'lm_kakuman',    name: '角田山',           lat: 36.4567, lon: 138.8989, alt: 1390 },
+      { id: 'lm_iwabitsu',   name: '岩櫃山',           lat: 36.5442, lon: 138.7042, alt: 802 }
     ]},
     { code: 'saitama', name: '埼玉', lat: 35.8617, lon: 139.6455, landmarks: [
-      { id: 'lm_ryokami', name: '両神山', lat: 36.0234, lon: 138.8412, alt: 1723 }
+      { id: 'lm_ryokami',    name: '両神山',           lat: 36.0234, lon: 138.8412, alt: 1723 },
+      { id: 'lm_kobushi',    name: '甲武信ヶ岳',       lat: 35.9158, lon: 138.7289, alt: 2475 },
+      { id: 'lm_buko',       name: '武甲山',           lat: 35.9539, lon: 139.0989, alt: 1304 },
+      { id: 'lm_mitsumine',  name: '三峰山',           lat: 35.9250, lon: 138.9350, alt: 1102 },
+      { id: 'lm_hodosan',    name: '宝登山',           lat: 36.1100, lon: 139.1100, alt: 497 },
+      { id: 'lm_sonic',      name: 'ソニックシティ展望', lat: 35.9050, lon: 139.6228, alt: 145 },
+      { id: 'lm_maruyama',   name: '美の山公園',       lat: 36.0850, lon: 139.1061, alt: 581 },
+      { id: 'lm_tenran',     name: '天覧山',           lat: 35.8603, lon: 139.3278, alt: 197 },
+      { id: 'lm_omaru',      name: '大丸山',           lat: 35.9508, lon: 138.8542, alt: 1554 },
+      { id: 'lm_kasahara',   name: '笠山',             lat: 36.0089, lon: 139.2489, alt: 837 }
     ]},
     { code: 'chiba', name: '千葉', lat: 35.6074, lon: 140.1065, landmarks: [
-      { id: 'lm_nokogiri', name: '鋸山', lat: 35.1617, lon: 139.8358, alt: 329 }
+      { id: 'lm_nokogiri',   name: '鋸山',             lat: 35.1617, lon: 139.8358, alt: 329 },
+      { id: 'lm_chiba_port', name: '千葉ポートタワー', lat: 35.6003, lon: 140.0989, alt: 125 },
+      { id: 'lm_aogo',       name: '愛宕山',           lat: 35.1150, lon: 139.9889, alt: 408 },
+      { id: 'lm_tomi',       name: '富山',             lat: 35.0917, lon: 139.8528, alt: 349 },
+      { id: 'lm_kano',       name: '鹿野山',           lat: 35.2500, lon: 139.9639, alt: 379 },
+      { id: 'lm_sekiyado',   name: '関宿城展望',       lat: 36.1200, lon: 139.7750, alt: 42 },
+      { id: 'lm_inubo',      name: '犬吠埼灯台',       lat: 35.7075, lon: 140.8697, alt: 58 },
+      { id: 'lm_makuhari',   name: 'アパホテル展望',   lat: 35.6478, lon: 140.0358, alt: 185 },
+      { id: 'lm_katori',     name: '香取神宮高台',     lat: 35.8856, lon: 140.5286, alt: 45 },
+      { id: 'lm_fudago',     name: '不入斗山',         lat: 35.2431, lon: 140.2681, alt: 244 }
     ]},
     { code: 'tokyo', name: '東京', lat: 35.6895, lon: 139.6917, landmarks: [
-      { id: 'lm_skytree',  name: '東京スカイツリー', lat: 35.7101, lon: 139.8107, alt: 634 },
-      { id: 'lm_kumotori', name: '雲取山',           lat: 35.8556, lon: 138.9440, alt: 2017 }
+      { id: 'lm_skytree',    name: '東京スカイツリー', lat: 35.7101, lon: 139.8107, alt: 634 },
+      { id: 'lm_tokyo_tower',name: '東京タワー',       lat: 35.6586, lon: 139.7454, alt: 333 },
+      { id: 'lm_kumotori',   name: '雲取山',           lat: 35.8556, lon: 138.9440, alt: 2017 },
+      { id: 'lm_takao',      name: '高尾山',           lat: 35.6251, lon: 139.2436, alt: 599 },
+      { id: 'lm_mitake',     name: '御岳山',           lat: 35.7819, lon: 139.1511, alt: 929 },
+      { id: 'lm_daimon',     name: '大岳山',           lat: 35.7647, lon: 139.1153, alt: 1266 },
+      { id: 'lm_mihara',     name: '三原山',           lat: 34.7236, lon: 139.3944, alt: 758 },
+      { id: 'lm_roppongi',   name: '六本木ヒルズ',     lat: 35.6604, lon: 139.7292, alt: 238 },
+      { id: 'lm_shibuya',    name: '渋谷スクランブル', lat: 35.6580, lon: 139.7016, alt: 229 },
+      { id: 'lm_sunshine',   name: 'サンシャイン60',   lat: 35.7295, lon: 139.7192, alt: 240 }
     ]},
     { code: 'kanagawa', name: '神奈川', lat: 35.4478, lon: 139.6425, landmarks: [
-      { id: 'lm_tanzawa', name: '丹沢山', lat: 35.4743, lon: 139.1628, alt: 1673 }
+      { id: 'lm_tanzawa',    name: '丹沢山',           lat: 35.4743, lon: 139.1628, alt: 1673 },
+      { id: 'lm_hirugatake', name: '蛭ヶ岳',           lat: 35.4864, lon: 139.1389, alt: 1673 },
+      { id: 'lm_oyama',      name: '大山',             lat: 35.4417, lon: 139.2314, alt: 1252 },
+      { id: 'lm_landmark_y', name: '横浜ランドマーク', lat: 35.4550, lon: 139.6313, alt: 296 },
+      { id: 'lm_marine_y',   name: '横浜マリンタワー', lat: 35.4437, lon: 139.6508, alt: 106 },
+      { id: 'lm_hakone_k',   name: '神山',             lat: 35.2361, lon: 139.0200, alt: 1438 },
+      { id: 'lm_daikan',     name: '大観山展望台',     lat: 35.1744, lon: 139.0239, alt: 1011 },
+      { id: 'lm_enoshima',   name: '江の島シーキャンドル', lat: 35.2997, lon: 139.4792, alt: 106 },
+      { id: 'lm_kinugasa',   name: '衣笠山',           lat: 35.2572, lon: 139.6542, alt: 134 },
+      { id: 'lm_sagamihara', name: '陣馬山',           lat: 35.6519, lon: 139.1656, alt: 854 }
     ]},
     { code: 'niigata', name: '新潟', lat: 37.9026, lon: 139.0232, landmarks: [
-      { id: 'lm_myoko', name: '妙高山', lat: 36.8913, lon: 138.1134, alt: 2454 }
+      { id: 'lm_myoko',      name: '妙高山',           lat: 36.8913, lon: 138.1134, alt: 2454 },
+      { id: 'lm_hiuchi_ni',  name: '新潟火打山',       lat: 36.9125, lon: 138.0714, alt: 2462 },
+      { id: 'lm_naeba',      name: '苗場山',           lat: 36.8411, lon: 138.6858, alt: 2145 },
+      { id: 'lm_yahiko',     name: '弥彦山',           lat: 37.7072, lon: 138.8228, alt: 634 },
+      { id: 'lm_befco',      name: 'Befcoばかうけ展望室', lat: 37.9219, lon: 139.0628, alt: 133 },
+      { id: 'lm_kurohime_n', name: '黒姫山',           lat: 37.4192, lon: 138.6750, alt: 1221 },
+      { id: 'lm_sumon',      name: '守門岳',           lat: 37.3389, lon: 139.1625, alt: 1537 },
+      { id: 'lm_kakuda_ni',  name: '角田山',           lat: 37.7689, lon: 138.8031, alt: 482 },
+      { id: 'lm_kurohime_s', name: '高妻山',           lat: 36.8469, lon: 138.0750, alt: 2353 },
+      { id: 'lm_sado_kinp',  name: '金北山',           lat: 38.0469, lon: 138.4369, alt: 1172 }
     ]},
     { code: 'toyama', name: '富山', lat: 36.6953, lon: 137.2113, landmarks: [
-      { id: 'lm_tateyama', name: '立山', lat: 36.5732, lon: 137.6179, alt: 3015 }
+      { id: 'lm_tateyama',   name: '立山',             lat: 36.5732, lon: 137.6179, alt: 3015 },
+      { id: 'lm_tsurugi_to', name: '剱岳',             lat: 36.6233, lon: 137.6171, alt: 2999 },
+      { id: 'lm_yakushi_to', name: '薬師岳',           lat: 36.4688, lon: 137.5448, alt: 2926 },
+      { id: 'lm_toyama_tw',  name: '富山市役所展望塔', lat: 36.6956, lon: 137.2111, alt: 70 },
+      { id: 'lm_kureha',     name: '呉羽山展望台',     lat: 36.6881, lon: 137.1778, alt: 75 },
+      { id: 'lm_sengatake',  name: '僧ヶ岳',           lat: 36.8678, lon: 137.5228, alt: 1855 },
+      { id: 'lm_asahi_to',   name: '朝日岳',           lat: 36.8692, lon: 137.6389, alt: 2418 },
+      { id: 'lm_kurobe_dam', name: '黒部ダム展望台',   lat: 36.5667, lon: 137.6625, alt: 1470 },
+      { id: 'lm_nio',        name: '牛岳',             lat: 36.5889, lon: 137.1361, alt: 987 },
+      { id: 'lm_futagami',   name: '二上山',           lat: 36.8011, lon: 137.0261, alt: 274 }
     ]},
     { code: 'ishikawa', name: '石川', lat: 36.5947, lon: 136.6256, landmarks: [
-      { id: 'lm_hakusan', name: '白山', lat: 36.1551, lon: 136.7715, alt: 2702 }
+      { id: 'lm_hakusan',    name: '白山',             lat: 36.1551, lon: 136.7715, alt: 2702 },
+      { id: 'lm_kanazawa_p', name: '金沢港いきいき魚市展望', lat: 36.6231, lon: 136.6050, alt: 45 },
+      { id: 'lm_utatsu',     name: '卯辰山見晴らし台', lat: 36.5764, lon: 136.6856, alt: 141 },
+      { id: 'lm_ho-datsu',   name: '宝達山',           lat: 36.7750, lon: 136.8189, alt: 637 },
+      { id: 'lm_shishiku',   name: '獅子吼高原',       lat: 36.4694, lon: 136.6528, alt: 650 },
+      { id: 'lm_kuragatake', name: '倉ヶ岳',           lat: 36.4944, lon: 136.6639, alt: 620 },
+      { id: 'lm_nodayama',   name: '野田山',           lat: 36.5356, lon: 136.6639, alt: 140 },
+      { id: 'lm_sekido',     name: '石動山',           lat: 36.7439, lon: 136.9358, alt: 565 },
+      { id: 'lm_fujisan_is', name: '富士写ヶ岳',       lat: 36.2625, lon: 136.3875, alt: 942 },
+      { id: 'lm_kanmuri_i',  name: '冠山',             lat: 36.1950, lon: 136.6978, alt: 1626 }
     ]},
     { code: 'fukui', name: '福井', lat: 36.0652, lon: 136.2216, landmarks: [
-      { id: 'lm_arashima', name: '荒島岳', lat: 35.9343, lon: 136.6013, alt: 1523 }
+      { id: 'lm_arashima',   name: '荒島岳',           lat: 35.9343, lon: 136.6013, alt: 1523 },
+      { id: 'lm_hinoyama',   name: '日野山',           lat: 35.8750, lon: 136.2569, alt: 795 },
+      { id: 'lm_takekurabe', name: '文殊山',           lat: 35.9931, lon: 136.2097, alt: 365 },
+      { id: 'lm_tojinbo',    name: '東尋坊タワー',     lat: 36.2389, lon: 136.1258, alt: 100 },
+      { id: 'lm_nogou',      name: '能郷白山',         lat: 35.7569, lon: 136.5389, alt: 1617 },
+      { id: 'lm_kanmuri_f',  name: '冠山',             lat: 35.7889, lon: 136.4189, alt: 1257 },
+      { id: 'lm_aoba',       name: '青葉山',           lat: 35.5125, lon: 135.4425, alt: 693 },
+      { id: 'lm_kyogatake',  name: '経ヶ岳',           lat: 36.0289, lon: 136.6178, alt: 1625 },
+      { id: 'lm_tateishi',   name: '立石岬灯台',       lat: 35.7639, lon: 136.0056, alt: 110 },
+      { id: 'lm_fukui_ao',   name: 'あおさ展望台',     lat: 36.0658, lon: 136.2225, alt: 90 }
     ]},
     { code: 'yamanashi', name: '山梨', lat: 35.6642, lon: 138.5684, landmarks: [
-      { id: 'lm_fuji', name: '富士山', lat: 35.3629, lon: 138.7309, alt: 3776 },
-      { id: 'lm_kita', name: '北岳',   lat: 35.6746, lon: 138.2388, alt: 3193 }
+      { id: 'lm_fuji',       name: '富士山',           lat: 35.3629, lon: 138.7309, alt: 3776 },
+      { id: 'lm_kita',       name: '北岳',             lat: 35.6746, lon: 138.2388, alt: 3193 },
+      { id: 'lm_aino',       name: '間ノ岳',           lat: 35.6460, lon: 138.2283, alt: 3190 },
+      { id: 'lm_kaikoma',    name: '甲斐駒ヶ岳',       lat: 35.7579, lon: 138.2368, alt: 2967 },
+      { id: 'lm_senjo',      name: '仙丈ヶ岳',         lat: 35.7200, lon: 138.1837, alt: 3033 },
+      { id: 'lm_hooh',       name: '鳳凰山',           lat: 35.7017, lon: 138.3047, alt: 2841 },
+      { id: 'lm_daibosatsu', name: '大菩薩嶺',         lat: 35.7639, lon: 138.8472, alt: 2057 },
+      { id: 'lm_mitsutoge',  name: '三ツ峠山',         lat: 35.5528, lon: 138.8125, alt: 1785 },
+      { id: 'lm_mizugaki',   name: '瑞牆山',           lat: 35.8939, lon: 138.6078, alt: 2230 },
+      { id: 'lm_kofu_yume',  name: '夢見山展望台',     lat: 35.7028, lon: 138.5739, alt: 460 }
     ]},
     { code: 'nagano', name: '長野', lat: 36.6513, lon: 138.1810, landmarks: [
-      { id: 'lm_yari',   name: '槍ヶ岳',   lat: 36.3420, lon: 137.6477, alt: 3180 },
-      { id: 'lm_hotaka', name: '奥穂高岳', lat: 36.2892, lon: 137.6480, alt: 3190 }
+      { id: 'lm_yari',       name: '槍ヶ岳',           lat: 36.3420, lon: 137.6477, alt: 3180 },
+      { id: 'lm_hotaka',     name: '奥穂高岳',         lat: 36.2892, lon: 137.6480, alt: 3190 },
+      { id: 'lm_kisokoma',   name: '木曽駒ヶ岳',       lat: 35.7895, lon: 137.8046, alt: 2956 },
+      { id: 'lm_shirouma',   name: '白馬岳',           lat: 36.7586, lon: 137.7585, alt: 2932 },
+      { id: 'lm_yatsu',      name: '赤岳',             lat: 35.9708, lon: 138.3702, alt: 2899 },
+      { id: 'lm_jonen',      name: '常念岳',           lat: 36.3255, lon: 137.7276, alt: 2857 },
+      { id: 'lm_utsugi',     name: '空木岳',           lat: 35.7190, lon: 137.8171, alt: 2864 },
+      { id: 'lm_asama',      name: '浅間山',           lat: 36.4064, lon: 138.5236, alt: 2568 },
+      { id: 'lm_utsukushi',  name: '美ヶ原',           lat: 36.2236, lon: 138.1289, alt: 2034 },
+      { id: 'lm_tateshina',  name: '蓼科山',           lat: 36.1039, lon: 138.2958, alt: 2531 }
     ]},
     { code: 'gifu', name: '岐阜', lat: 35.3912, lon: 136.7223, landmarks: [
-      { id: 'lm_ontake',   name: '御嶽山', lat: 35.8930, lon: 137.4807, alt: 3067 },
-      { id: 'lm_norikura', name: '乗鞍岳', lat: 36.1065, lon: 137.5536, alt: 3026 }
+      { id: 'lm_ontake',     name: '御嶽山',           lat: 35.8930, lon: 137.4807, alt: 3067 },
+      { id: 'lm_norikura',   name: '乗鞍岳',           lat: 36.1065, lon: 137.5536, alt: 3026 },
+      { id: 'lm_kasagatake', name: '笠ヶ岳',           lat: 36.3181, lon: 137.5514, alt: 2898 },
+      { id: 'lm_gifu_43',    name: '岐阜シティタワー43', lat: 35.4106, lon: 136.7575, alt: 163 },
+      { id: 'lm_kinkazan',   name: '金華山',           lat: 35.4317, lon: 136.7831, alt: 329 },
+      { id: 'lm_ena',        name: '恵那山',           lat: 35.4422, lon: 137.6039, alt: 2191 },
+      { id: 'lm_nogo',       name: '能郷白山',         lat: 35.7569, lon: 136.5389, alt: 1617 },
+      { id: 'lm_kurai',      name: '位山',             lat: 36.0172, lon: 137.2469, alt: 1529 },
+      { id: 'lm_mizunami',   name: '屏風山',           lat: 35.3600, lon: 137.3167, alt: 794 },
+      { id: 'lm_yoro',       name: '養老山',           lat: 35.2800, lon: 136.5500, alt: 859 }
     ]},
     { code: 'shizuoka', name: '静岡', lat: 34.9769, lon: 138.3831, landmarks: [
-      { id: 'lm_nihondaira', name: '日本平', lat: 34.9722, lon: 138.4694, alt: 307 },
-      { id: 'lm_amagi',      name: '天城山', lat: 34.8628, lon: 139.0017, alt: 1406 }
+      { id: 'lm_nihondaira', name: '日本平',           lat: 34.9722, lon: 138.4694, alt: 307 },
+      { id: 'lm_amagi',      name: '天城山',           lat: 34.8628, lon: 139.0017, alt: 1406 },
+      { id: 'lm_fuji_sh',    name: '富士山',           lat: 35.3629, lon: 138.7309, alt: 3776 },
+      { id: 'lm_hijiri_sh',  name: '聖岳',             lat: 35.4225, lon: 138.1397, alt: 3013 },
+      { id: 'lm_akaishi_sh', name: '赤石岳',           lat: 35.4612, lon: 138.1573, alt: 3121 },
+      { id: 'lm_warusawa_s', name: '悪沢岳',           lat: 35.5008, lon: 138.1824, alt: 3141 },
+      { id: 'lm_kajiwara',   name: '梶原山公園',       lat: 34.9806, lon: 138.4342, alt: 230 },
+      { id: 'lm_act',        name: 'アクトタワー展望', lat: 34.7047, lon: 137.7347, alt: 185 },
+      { id: 'lm_daruma',     name: '達磨山',           lat: 34.9764, lon: 138.8678, alt: 982 },
+      { id: 'lm_ryuso',      name: '竜爪山',           lat: 35.1211, lon: 138.4728, alt: 1051 }
     ]},
     { code: 'aichi', name: '愛知', lat: 35.1802, lon: 136.9066, landmarks: [
-      { id: 'lm_meieki',   name: '名駅ビル群',          lat: 35.1709, lon: 136.8815, alt: 247 },
-      { id: 'lm_sanage',   name: '猿投山',              lat: 35.2553, lon: 137.1672, alt: 629 },
-      { id: 'lm_tv_aichi', name: '中部電力MIRAI TOWER', lat: 35.1724, lon: 136.9084, alt: 180 }
+      { id: 'lm_takane',     name: '高根山公園',          lat: 34.9794, lon: 136.9767, alt: 74 },
+      { id: 'lm_meieki',     name: '名駅ビル群',          lat: 35.1709, lon: 136.8815, alt: 247 },
+      { id: 'lm_tv_aichi',   name: '中部電力MIRAI TOWER', lat: 35.1724, lon: 136.9084, alt: 180 },
+      { id: 'lm_higashiyama',name: '東山スカイタワー',    lat: 35.1558, lon: 136.9792, alt: 214 },
+      { id: 'lm_sanage',     name: '猿投山',              lat: 35.2553, lon: 137.1672, alt: 629 },
+      { id: 'lm_mikane',     name: '三ヶ根山',            lat: 34.8286, lon: 137.1103, alt: 321 },
+      { id: 'lm_hongu',      name: '本宮山',              lat: 34.9183, lon: 137.3506, alt: 789 },
+      { id: 'lm_horaiji',    name: '鳳来寺山',            lat: 34.9675, lon: 137.5831, alt: 695 },
+      { id: 'lm_zao_aichi',  name: '蔵王山',              lat: 34.6850, lon: 137.2622, alt: 250 },
+      { id: 'lm_chausu',     name: '茶臼山',              lat: 35.2233, lon: 137.6514, alt: 1415 }
     ]},
     { code: 'mie', name: '三重', lat: 34.7303, lon: 136.5086, landmarks: [
-      { id: 'lm_gozaisho', name: '御在所岳', lat: 35.0203, lon: 136.4197, alt: 1212 }
+      { id: 'lm_gozaisho',   name: '御在所岳',         lat: 35.0203, lon: 136.4197, alt: 1212 },
+      { id: 'lm_kamagatake', name: '鎌ヶ岳',           lat: 35.0339, lon: 136.4222, alt: 1161 },
+      { id: 'lm_asama_mi',   name: '朝熊ヶ岳',         lat: 34.4558, lon: 136.7750, alt: 555 },
+      { id: 'lm_odaigahara_m',name: '大台ヶ原山',      lat: 34.1852, lon: 136.1092, alt: 1695 },
+      { id: 'lm_nunobiki',   name: '布引山地展望',     lat: 34.7650, lon: 136.3300, alt: 680 },
+      { id: 'lm_yokkaichi',  name: '四日市ポートビル', lat: 34.9503, lon: 136.6431, alt: 100 },
+      { id: 'lm_taki_obs',   name: '横山展望台',       lat: 34.3031, lon: 136.8350, alt: 140 },
+      { id: 'lm_nunogadake', name: '倶留尊山',         lat: 34.5500, lon: 136.1083, alt: 1038 },
+      { id: 'lm_owashi',     name: '天狗倉山',         lat: 34.4847, lon: 136.6639, alt: 522 },
+      { id: 'lm_suzu_mi',    name: '経ヶ峰',           lat: 34.8558, lon: 136.4242, alt: 819 }
     ]},
     { code: 'shiga', name: '滋賀', lat: 35.0045, lon: 135.8686, landmarks: [
-      { id: 'lm_ibuki', name: '伊吹山', lat: 35.4178, lon: 136.4065, alt: 1377 }
+      { id: 'lm_ibuki',      name: '伊吹山',           lat: 35.4178, lon: 136.4065, alt: 1377 },
+      { id: 'lm_hiei',       name: '比叡山',           lat: 35.0703, lon: 135.8397, alt: 848 },
+      { id: 'lm_hirasan',    name: '武奈ヶ岳',         lat: 35.2222, lon: 135.8861, alt: 1214 },
+      { id: 'lm_biwako_val', name: 'びわ湖バレイ',     lat: 35.2131, lon: 135.9108, alt: 1174 },
+      { id: 'lm_watamuki',   name: '綿向山',           lat: 35.0139, lon: 136.2653, alt: 1110 },
+      { id: 'lm_mikami',     name: '三上山',           lat: 35.0764, lon: 136.0000, alt: 432 },
+      { id: 'lm_ryuou_sh',   name: '竜王山',           lat: 34.9708, lon: 136.1653, alt: 605 },
+      { id: 'lm_otsu_arc',   name: '琵琶湖グランドホテル展望', lat: 35.0089, lon: 135.8644, alt: 140 },
+      { id: 'lm_akayama',    name: '赤坂山',           lat: 35.5356, lon: 135.9989, alt: 824 },
+      { id: 'lm_kamakura_s', name: '金糞岳',           lat: 35.4850, lon: 136.3389, alt: 1317 }
     ]},
     { code: 'kyoto', name: '京都', lat: 35.0116, lon: 135.7681, landmarks: [
-      { id: 'lm_kyoto_tower', name: '京都タワー', lat: 34.9876, lon: 135.7593, alt: 131 }
+      { id: 'lm_kyoto_tower',name: '京都タワー',       lat: 34.9876, lon: 135.7593, alt: 131 },
+      { id: 'lm_daimonji',   name: '大文字山',         lat: 35.0289, lon: 135.7986, alt: 465 },
+      { id: 'lm_kurama',     name: '鞍馬山',           lat: 35.1181, lon: 135.7722, alt: 584 },
+      { id: 'lm_aobayama_k', name: '愛宕山',           lat: 35.0592, lon: 135.6361, alt: 924 },
+      { id: 'lm_minako',     name: '皆子山',           lat: 35.2022, lon: 135.8353, alt: 972 },
+      { id: 'lm_fushimi',    name: '稲荷山',           lat: 34.9672, lon: 135.7728, alt: 233 },
+      { id: 'lm_kasagi_k',   name: '鷲峰山',           lat: 34.8194, lon: 135.9306, alt: 685 },
+      { id: 'lm_amanohashi', name: '傘松公園',         lat: 35.5889, lon: 135.1889, alt: 130 },
+      { id: 'lm_nidec',      name: '将軍塚青龍殿',     lat: 35.0086, lon: 135.7964, alt: 220 },
+      { id: 'lm_oe',         name: '大江山',           lat: 35.4486, lon: 135.1342, alt: 833 }
     ]},
     { code: 'osaka', name: '大阪', lat: 34.6863, lon: 135.5200, landmarks: [
-      { id: 'lm_harukas', name: 'あべのハルカス', lat: 34.6462, lon: 135.5136, alt: 300 }
+      { id: 'lm_harukas',    name: 'あべのハルカス',   lat: 34.6462, lon: 135.5136, alt: 300 },
+      { id: 'lm_umeda_sky',  name: '梅田スカイビル',   lat: 34.7055, lon: 135.4897, alt: 173 },
+      { id: 'lm_tsutenkaku', name: '通天閣',           lat: 34.6525, lon: 135.5063, alt: 108 },
+      { id: 'lm_kongo',      name: '金剛山',           lat: 34.4167, lon: 135.6761, alt: 1125 },
+      { id: 'lm_ikoma',      name: '生駒山',           lat: 34.6783, lon: 135.6769, alt: 642 },
+      { id: 'lm_katsuragi',  name: '大和葛城山',       lat: 34.4628, lon: 135.6472, alt: 959 },
+      { id: 'lm_cosmo',      name: 'さきしまコスモ',   lat: 34.6375, lon: 135.4142, alt: 256 },
+      { id: 'lm_izumi',      name: '岩湧山',           lat: 34.3422, lon: 135.5636, alt: 897 },
+      { id: 'lm_myoken',     name: '妙見山',           lat: 34.9186, lon: 135.4658, alt: 660 },
+      { id: 'lm_inunaki',    name: '犬鳴山',           lat: 34.3486, lon: 135.4239, alt: 558 }
     ]},
     { code: 'hyogo', name: '兵庫', lat: 34.6913, lon: 135.1830, landmarks: [
-      { id: 'lm_rokko', name: '六甲山', lat: 34.7786, lon: 135.2636, alt: 931 }
+      { id: 'lm_rokko',      name: '六甲山',           lat: 34.7786, lon: 135.2636, alt: 931 },
+      { id: 'lm_maya',       name: '掬星台',           lat: 34.7364, lon: 135.2061, alt: 690 },
+      { id: 'lm_hyonosen',   name: '氷ノ山',           lat: 35.3539, lon: 134.5139, alt: 1510 },
+      { id: 'lm_port_kobe',  name: '神戸ポートタワー', lat: 34.6825, lon: 135.1867, alt: 108 },
+      { id: 'lm_akashi',     name: '舞子海上プロムナード', lat: 34.6317, lon: 135.0394, alt: 47 },
+      { id: 'lm_shosha',     name: '書写山',           lat: 34.8969, lon: 134.6514, alt: 371 },
+      { id: 'lm_seppe',      name: '雪彦山',           lat: 35.0839, lon: 134.6806, alt: 915 },
+      { id: 'lm_senzan',     name: '先山',             lat: 34.4778, lon: 134.8842, alt: 448 },
+      { id: 'lm_takeda',     name: '竹田城跡',         lat: 35.3006, lon: 134.8294, alt: 353 },
+      { id: 'lm_kasagata',   name: '笠形山',           lat: 35.1111, lon: 134.8208, alt: 939 }
     ]},
     { code: 'nara', name: '奈良', lat: 34.6851, lon: 135.8329, landmarks: [
-      { id: 'lm_odaigahara', name: '大台ヶ原山', lat: 34.1852, lon: 136.1092, alt: 1695 }
+      { id: 'lm_odaigahara', name: '大台ヶ原山',       lat: 34.1852, lon: 136.1092, alt: 1695 },
+      { id: 'lm_hakken',     name: '八経ヶ岳',         lat: 34.1739, lon: 135.9278, alt: 1915 },
+      { id: 'lm_wakakusa',   name: '若草山',           lat: 34.6869, lon: 135.8539, alt: 342 },
+      { id: 'lm_nijo',       name: '二上山',           lat: 34.5444, lon: 135.6944, alt: 517 },
+      { id: 'lm_misen',      name: '弥山',             lat: 34.1900, lon: 135.9250, alt: 1895 },
+      { id: 'lm_yoshino',    name: '吉野山花矢倉',     lat: 34.3578, lon: 135.8653, alt: 620 },
+      { id: 'lm_miwa',       name: '三輪山',           lat: 34.5528, lon: 135.8658, alt: 467 },
+      { id: 'lm_shigi',      name: '信貴山',           lat: 34.6119, lon: 135.6769, alt: 437 },
+      { id: 'lm_tamaki',     name: '玉置山',           lat: 33.9228, lon: 135.8228, alt: 1076 },
+      { id: 'lm_takatori',   name: '高取山',           lat: 34.4369, lon: 135.8058, alt: 583 }
     ]},
     { code: 'wakayama', name: '和歌山', lat: 34.2260, lon: 135.1675, landmarks: [
-      { id: 'lm_koya', name: '高野山', lat: 34.2131, lon: 135.5858, alt: 867 }
+      { id: 'lm_koya',       name: '高野山',           lat: 34.2131, lon: 135.5858, alt: 867 },
+      { id: 'lm_ryujin',     name: '龍神岳',           lat: 34.0583, lon: 135.5714, alt: 1382 },
+      { id: 'lm_gomadan',    name: '護摩壇山',         lat: 34.0708, lon: 135.5653, alt: 1372 },
+      { id: 'lm_nachisan',   name: '妙法山',           lat: 33.6819, lon: 135.8750, alt: 749 },
+      { id: 'lm_shinobu',    name: '紀三井寺展望',     lat: 34.1811, lon: 135.1939, alt: 95 },
+      { id: 'lm_shio',       name: '潮岬灯台',         lat: 33.4375, lon: 135.7583, alt: 40 },
+      { id: 'lm_shirakawa',  name: '白崎海洋展望',     lat: 34.0278, lon: 135.1125, alt: 110 },
+      { id: 'lm_maruyama_w', name: '丸山',             lat: 33.6850, lon: 135.3778, alt: 420 },
+      { id: 'lm_izumi_w',    name: '風吹岳',           lat: 34.3319, lon: 135.4250, alt: 840 },
+      { id: 'lm_kumano_obs', name: '大雲取越展望',     lat: 33.7200, lon: 135.8300, alt: 890 }
     ]},
     { code: 'tottori', name: '鳥取', lat: 35.5039, lon: 134.2377, landmarks: [
-      { id: 'lm_daisen', name: '大山', lat: 35.3711, lon: 133.5400, alt: 1729 }
+      { id: 'lm_daisen',     name: '大山',             lat: 35.3711, lon: 133.5400, alt: 1729 },
+      { id: 'lm_mitoku',     name: '三徳山',           lat: 35.4083, lon: 133.9542, alt: 900 },
+      { id: 'lm_sakyu',      name: '鳥取砂丘展望台',   lat: 35.5417, lon: 134.2289, alt: 85 },
+      { id: 'lm_hyonosen_t', name: '氷ノ山',           lat: 35.3539, lon: 134.5139, alt: 1510 },
+      { id: 'lm_nakayama_t', name: '中山展望台',       lat: 35.5050, lon: 133.6550, alt: 140 },
+      { id: 'lm_senjo_t',    name: '船上山',           lat: 35.4847, lon: 133.6111, alt: 616 },
+      { id: 'lm_oki_t',      name: '那岐山',           lat: 35.1903, lon: 134.1603, alt: 1255 },
+      { id: 'lm_kurayoshi',  name: '打吹山',           lat: 35.4250, lon: 133.8222, alt: 204 },
+      { id: 'lm_tottori_c',  name: '久松山',           lat: 35.5042, lon: 134.2417, alt: 263 },
+      { id: 'lm_daisen_m',   name: '弥山',             lat: 35.3742, lon: 133.5469, alt: 1709 }
     ]},
     { code: 'shimane', name: '島根', lat: 35.4723, lon: 133.0505, landmarks: [
-      { id: 'lm_sanbe', name: '三瓶山', lat: 35.1419, lon: 132.6203, alt: 1126 }
+      { id: 'lm_sanbe',      name: '三瓶山',           lat: 35.1419, lon: 132.6203, alt: 1126 },
+      { id: 'lm_daisen_s',   name: '大山',             lat: 35.3711, lon: 133.5400, alt: 1729 },
+      { id: 'lm_matsue_obs', name: '松江城天守',       lat: 35.4750, lon: 133.0506, alt: 55 },
+      { id: 'lm_hinomisaki', name: '日御碕灯台',       lat: 35.4328, lon: 132.6258, alt: 85 },
+      { id: 'lm_aono',       name: '青野山',           lat: 34.6778, lon: 131.8306, alt: 908 },
+      { id: 'lm_makuragi',   name: '枕木山',           lat: 35.3319, lon: 132.9125, alt: 515 },
+      { id: 'lm_kanmuri_s',  name: '冠山',             lat: 34.7250, lon: 132.3917, alt: 1009 },
+      { id: 'lm_izumo_ta',   name: '立久恵峡展望',     lat: 35.3236, lon: 132.7289, alt: 160 },
+      { id: 'lm_takama_s',   name: '高麻山',           lat: 35.4689, lon: 133.0789, alt: 120 },
+      { id: 'lm_oki_d',      name: '大満寺山',         lat: 36.2222, lon: 133.3208, alt: 608 }
     ]},
     { code: 'okayama', name: '岡山', lat: 34.6618, lon: 133.9344, landmarks: [
-      { id: 'lm_washuzan', name: '鷲羽山', lat: 34.4369, lon: 133.8064, alt: 133 }
+      { id: 'lm_washuzan',   name: '鷲羽山',           lat: 34.4369, lon: 133.8064, alt: 133 },
+      { id: 'lm_ushiroyama', name: '後山',             lat: 35.1869, lon: 134.4069, alt: 1345 },
+      { id: 'lm_hiruzen',    name: '蒜山',             lat: 35.2917, lon: 133.6333, alt: 1202 },
+      { id: 'lm_kimbi',      name: '吉備の中山',       lat: 34.6789, lon: 133.8339, alt: 175 },
+      { id: 'lm_okayama_tw', name: '伊島展望台',       lat: 34.6917, lon: 133.9222, alt: 110 },
+      { id: 'lm_shujitsu',   name: '操山',             lat: 34.6764, lon: 133.9500, alt: 169 },
+      { id: 'lm_tanzan_o',   name: '熊山',             lat: 34.7778, lon: 134.1556, alt: 508 },
+      { id: 'lm_miyamayama', name: '深山公園展望',     lat: 34.4833, lon: 133.8861, alt: 115 },
+      { id: 'lm_nagi_o',     name: '那岐山',           lat: 35.1903, lon: 134.1603, alt: 1255 },
+      { id: 'lm_takahashi',  name: '臥牛山',           lat: 34.8056, lon: 133.6194, alt: 480 }
     ]},
     { code: 'hiroshima', name: '広島', lat: 34.3966, lon: 132.4596, landmarks: [
-      { id: 'lm_misen', name: '弥山', lat: 34.2797, lon: 132.3189, alt: 535 }
+      { id: 'lm_misen',      name: '弥山',             lat: 34.2797, lon: 132.3189, alt: 535 },
+      { id: 'lm_osorakan',   name: '恐羅漢山',         lat: 34.5958, lon: 132.1292, alt: 1346 },
+      { id: 'lm_kanmuri_h',  name: '冠山',             lat: 34.4778, lon: 132.1042, alt: 1339 },
+      { id: 'lm_oritaku',    name: 'おりづるタワー',   lat: 34.3978, lon: 132.4547, alt: 85 },
+      { id: 'lm_futaba',     name: '黄金山',           lat: 34.3658, lon: 132.4828, alt: 222 },
+      { id: 'lm_haigamine',  name: '灰ヶ峰',           lat: 34.2361, lon: 132.5986, alt: 737 },
+      { id: 'lm_dogo_h',     name: '道後山',           lat: 35.0639, lon: 133.2417, alt: 1268 },
+      { id: 'lm_senkoji',    name: '千光寺展望台',     lat: 34.4117, lon: 133.1972, alt: 144 },
+      { id: 'lm_shiraki',    name: '白木山',           lat: 34.5583, lon: 132.5833, alt: 889 },
+      { id: 'lm_sennan_h',   name: '野呂山',           lat: 34.2361, lon: 132.6806, alt: 839 }
     ]},
     { code: 'yamaguchi', name: '山口', lat: 34.1861, lon: 131.4705, landmarks: [
-      { id: 'lm_akiyoshi', name: '秋吉台', lat: 34.2333, lon: 131.3000, alt: 300 }
+      { id: 'lm_akiyoshi',   name: '秋吉台',           lat: 34.2333, lon: 131.3000, alt: 300 },
+      { id: 'lm_jakuchi',    name: '寂地山',           lat: 34.4667, lon: 132.0556, alt: 1337 },
+      { id: 'lm_kaimon_y',   name: '火の山',           lat: 33.9639, lon: 130.9583, alt: 268 },
+      { id: 'lm_karato',     name: '海峡ゆめタワー',   lat: 33.9561, lon: 130.9417, alt: 153 },
+      { id: 'lm_senjojiki',  name: '千畳敷',           lat: 34.3750, lon: 131.1167, alt: 333 },
+      { id: 'lm_koto',       name: '琴崎展望',         lat: 34.0111, lon: 131.2639, alt: 70 },
+      { id: 'lm_tokiwa',     name: '鳳翩山',           lat: 34.2944, lon: 131.5167, alt: 734 },
+      { id: 'lm_iwakuni_c',  name: '岩国城',           lat: 34.1736, lon: 132.1722, alt: 200 },
+      { id: 'lm_tsuno',      name: '角島灯台',         lat: 34.3536, lon: 130.8350, alt: 55 },
+      { id: 'lm_sabayama',   name: '右田ヶ岳',         lat: 34.0722, lon: 131.5528, alt: 427 }
     ]},
     { code: 'tokushima', name: '徳島', lat: 34.0658, lon: 134.5593, landmarks: [
-      { id: 'lm_tsurugi', name: '剣山', lat: 33.8536, lon: 134.0942, alt: 1955 }
+      { id: 'lm_tsurugi',    name: '剣山',             lat: 33.8536, lon: 134.0942, alt: 1955 },
+      { id: 'lm_miyama_t',   name: '三嶺',             lat: 33.8397, lon: 133.9897, alt: 1893 },
+      { id: 'lm_bizan',      name: '眉山',             lat: 34.0672, lon: 134.5397, alt: 290 },
+      { id: 'lm_tairyuji',   name: '太龍寺ロープウェイ展望', lat: 33.8750, lon: 134.5444, alt: 510 },
+      { id: 'lm_katsuura',   name: '中津峰山',         lat: 33.9972, lon: 134.5750, alt: 773 },
+      { id: 'lm_naruto',     name: '渦の道',           lat: 34.2400, lon: 134.6472, alt: 65 },
+      { id: 'lm_takashiro',  name: '高城山',           lat: 33.9639, lon: 134.0222, alt: 1455 },
+      { id: 'lm_oyashiki',   name: '大歩危展望',       lat: 33.8806, lon: 133.7667, alt: 320 },
+      { id: 'lm_tokushima_p',name: 'とくしま展望台',   lat: 34.0669, lon: 134.5400, alt: 290 },
+      { id: 'lm_kamo',       name: '雲早山',           lat: 33.8972, lon: 134.2472, alt: 1496 }
     ]},
     { code: 'kagawa', name: '香川', lat: 34.3401, lon: 134.0434, landmarks: [
-      { id: 'lm_shiude', name: '紫雲出山', lat: 34.2050, lon: 133.6458, alt: 352 }
+      { id: 'lm_shiude',     name: '紫雲出山',         lat: 34.2050, lon: 133.6458, alt: 352 },
+      { id: 'lm_ryuo_ka',    name: '竜王山',           lat: 34.1156, lon: 134.0481, alt: 1060 },
+      { id: 'lm_goshikidai', name: '五色台',           lat: 34.3361, lon: 133.9222, alt: 462 },
+      { id: 'lm_yashima',    name: '屋島',             lat: 34.3556, lon: 134.1111, alt: 293 },
+      { id: 'lm_zentsuji',   name: '我拝師山',         lat: 34.2222, lon: 133.7861, alt: 481 },
+      { id: 'lm_aonoyama_k', name: '青ノ山展望台',     lat: 34.3017, lon: 133.8225, alt: 224 },
+      { id: 'lm_sanuki_tw',  name: '高松シンボルタワー', lat: 34.3522, lon: 134.0472, alt: 151 },
+      { id: 'lm_kankakei',   name: '寒霞渓',           lat: 34.5139, lon: 134.2944, alt: 612 },
+      { id: 'lm_iidayama',   name: '飯野山',           lat: 34.2833, lon: 133.8250, alt: 422 },
+      { id: 'lm_shotoshima', name: '美霞洞',           lat: 34.4806, lon: 134.2528, alt: 776 }
     ]},
     { code: 'ehime', name: '愛媛', lat: 33.8392, lon: 132.7657, landmarks: [
-      { id: 'lm_ishizuchi', name: '石鎚山', lat: 33.7677, lon: 133.1151, alt: 1982 }
+      { id: 'lm_ishizuchi',  name: '石鎚山',           lat: 33.7677, lon: 133.1151, alt: 1982 },
+      { id: 'lm_takanawa',   name: '高縄山',           lat: 33.9444, lon: 132.8389, alt: 986 },
+      { id: 'lm_sasagamine', name: '笹ヶ峰',           lat: 33.7861, lon: 133.2472, alt: 1859 },
+      { id: 'lm_matsuyama_c',name: '松山城天守',       lat: 33.8456, lon: 132.7656, alt: 132 },
+      { id: 'lm_kurushima',  name: '来島海峡展望館',   lat: 34.1172, lon: 132.9889, alt: 80 },
+      { id: 'lm_oni_eh',     name: '鬼ヶ城山',         lat: 33.1889, lon: 132.6583, alt: 1151 },
+      { id: 'lm_saragamine', name: '皿ヶ嶺',           lat: 33.7833, lon: 132.9306, alt: 1278 },
+      { id: 'lm_kamegamori', name: '瓶ヶ森',           lat: 33.7889, lon: 133.1639, alt: 1896 },
+      { id: 'lm_izumi_eh',   name: '出石山',           lat: 33.5417, lon: 132.6556, alt: 812 },
+      { id: 'lm_sada_cape',  name: '佐田岬灯台',       lat: 33.3408, lon: 132.0169, alt: 65 }
     ]},
     { code: 'kochi', name: '高知', lat: 33.5597, lon: 133.5311, landmarks: [
-      { id: 'lm_godaisan', name: '五台山', lat: 33.5519, lon: 133.5764, alt: 146 }
+      { id: 'lm_godaisan',   name: '五台山',           lat: 33.5519, lon: 133.5764, alt: 146 },
+      { id: 'lm_miyama_ko',  name: '三嶺',             lat: 33.8397, lon: 133.9897, alt: 1893 },
+      { id: 'lm_tengu_ko',   name: '天狗高原',         lat: 33.4750, lon: 133.0306, alt: 1485 },
+      { id: 'lm_washio',     name: '鷲尾山',           lat: 33.5333, lon: 133.5250, alt: 160 },
+      { id: 'lm_muroto',     name: '室戸岬灯台',       lat: 33.2489, lon: 134.1783, alt: 155 },
+      { id: 'lm_ashizuri',   name: '足摺岬展望台',     lat: 32.7244, lon: 133.0189, alt: 80 },
+      { id: 'lm_kuishi',     name: '工石山',           lat: 33.6611, lon: 133.5694, alt: 1176 },
+      { id: 'lm_shiraga',    name: '白髪山',           lat: 33.7639, lon: 133.7583, alt: 1770 },
+      { id: 'lm_tosa_yoko',  name: '横浪スカイライン展望', lat: 33.4500, lon: 133.4167, alt: 320 },
+      { id: 'lm_kanmuri_ko', name: '寒風山',           lat: 33.7861, lon: 133.2972, alt: 1763 }
     ]},
     { code: 'fukuoka', name: '福岡', lat: 33.5902, lon: 130.4017, landmarks: [
-      { id: 'lm_fukuoka_tower', name: '福岡タワー', lat: 33.5933, lon: 130.3515, alt: 234 }
+      { id: 'lm_fukuoka_tower', name: '福岡タワー',    lat: 33.5933, lon: 130.3515, alt: 234 },
+      { id: 'lm_homan',      name: '宝満山',           lat: 33.5458, lon: 130.6139, alt: 829 },
+      { id: 'lm_hiko',       name: '英彦山',           lat: 33.4750, lon: 130.9278, alt: 1199 },
+      { id: 'lm_wakasugi',   name: '若杉山',           lat: 33.6278, lon: 130.5750, alt: 681 },
+      { id: 'lm_sarakura',   name: '皿倉山',           lat: 33.8417, lon: 130.7917, alt: 622 },
+      { id: 'lm_shaka_fu',   name: '釈迦岳',           lat: 33.1869, lon: 130.8869, alt: 1230 },
+      { id: 'lm_aburayama',  name: '油山',             lat: 33.5194, lon: 130.3694, alt: 597 },
+      { id: 'lm_tachibana',  name: '立花山',           lat: 33.6944, lon: 130.4917, alt: 367 },
+      { id: 'lm_kurokami_f', name: '福智山',           lat: 33.7472, lon: 130.8194, alt: 901 },
+      { id: 'lm_mojikou',    name: '門司港レトロ展望', lat: 33.9464, lon: 130.9617, alt: 103 }
     ]},
     { code: 'saga', name: '佐賀', lat: 33.2494, lon: 130.2988, landmarks: [
-      { id: 'lm_tengu', name: '多良岳', lat: 32.9806, lon: 130.1819, alt: 996 }
+      { id: 'lm_tengu',      name: '多良岳',           lat: 32.9806, lon: 130.1819, alt: 996 },
+      { id: 'lm_kyogatake_s',name: '経ヶ岳',           lat: 32.9875, lon: 130.0722, alt: 1076 },
+      { id: 'lm_seburi',     name: '脊振山',           lat: 33.4472, lon: 130.3667, alt: 1055 },
+      { id: 'lm_tenzan',     name: '天山',             lat: 33.3444, lon: 130.1306, alt: 1046 },
+      { id: 'lm_kagami',     name: '鏡山',             lat: 33.4278, lon: 129.9917, alt: 284 },
+      { id: 'lm_eboshi_sa',  name: '烏帽子岳',         lat: 33.2972, lon: 129.8889, alt: 597 },
+      { id: 'lm_kurokami_s', name: '黒髪山',           lat: 33.2222, lon: 129.9222, alt: 518 },
+      { id: 'lm_kinryu',     name: '金立山',           lat: 33.3361, lon: 130.2833, alt: 514 },
+      { id: 'lm_yobuko',     name: '波戸岬展望台',     lat: 33.5417, lon: 129.8389, alt: 65 },
+      { id: 'lm_ureshino',   name: '虚空蔵山',         lat: 33.1111, lon: 129.9806, alt: 608 }
     ]},
     { code: 'nagasaki', name: '長崎', lat: 32.7503, lon: 129.8777, landmarks: [
-      { id: 'lm_inasa', name: '稲佐山', lat: 32.7564, lon: 129.8453, alt: 333 }
+      { id: 'lm_inasa',      name: '稲佐山',           lat: 32.7564, lon: 129.8453, alt: 333 },
+      { id: 'lm_unzen',      name: '平成新山',         lat: 32.7611, lon: 130.2986, alt: 1486 },
+      { id: 'lm_fugen',      name: '普賢岳',           lat: 32.7600, lon: 130.2917, alt: 1359 },
+      { id: 'lm_yumi',       name: '弓張岳展望台',     lat: 33.1750, lon: 129.6944, alt: 364 },
+      { id: 'lm_hachirō',    name: '八郎岳',           lat: 32.6583, lon: 129.8833, alt: 590 },
+      { id: 'lm_tara_na',    name: '多良岳',           lat: 32.9806, lon: 130.1819, alt: 996 },
+      { id: 'lm_hirado',     name: '川内峠',           lat: 33.3333, lon: 129.5333, alt: 320 },
+      { id: 'lm_onitake_n',  name: '鬼岳',             lat: 32.7056, lon: 128.8167, alt: 315 },
+      { id: 'lm_nagasaki_p', name: '女神大橋展望',     lat: 32.7194, lon: 129.8569, alt: 173 },
+      { id: 'lm_tsushima',   name: '龍良山',           lat: 34.1806, lon: 129.2750, alt: 558 }
     ]},
     { code: 'kumamoto', name: '熊本', lat: 32.7898, lon: 130.7417, landmarks: [
-      { id: 'lm_aso', name: '阿蘇山', lat: 32.8843, lon: 131.1039, alt: 1592 }
+      { id: 'lm_aso',        name: '阿蘇山',           lat: 32.8843, lon: 131.1039, alt: 1592 },
+      { id: 'lm_kunimi_ku',  name: '国見岳',           lat: 32.5472, lon: 131.0181, alt: 1739 },
+      { id: 'lm_ichifusa',   name: '市房山',           lat: 32.3222, lon: 131.1361, alt: 1722 },
+      { id: 'lm_kinpo',      name: '金峰山',           lat: 32.8056, lon: 130.6389, alt: 665 },
+      { id: 'lm_daikanbo',   name: '大観峰',           lat: 33.0250, lon: 131.1083, alt: 936 },
+      { id: 'lm_ishigami_k', name: '石神山',           lat: 32.6833, lon: 130.8083, alt: 540 },
+      { id: 'lm_kuradake',   name: '倉岳',             lat: 32.4000, lon: 130.1417, alt: 682 },
+      { id: 'lm_hananoko',   name: '花岡山',           lat: 32.7917, lon: 130.6889, alt: 133 },
+      { id: 'lm_shiratori_k',name: '白鳥山',           lat: 32.4389, lon: 130.8472, alt: 1363 },
+      { id: 'lm_takamori_k', name: '高森殿の杉展望',   lat: 32.8222, lon: 131.1361, alt: 580 }
     ]},
     { code: 'oita', name: '大分', lat: 33.2382, lon: 131.6126, landmarks: [
-      { id: 'lm_kuju', name: '九重山', lat: 33.0821, lon: 131.2409, alt: 1791 },
-      { id: 'lm_sobo', name: '祖母山', lat: 32.8281, lon: 131.3470, alt: 1756 }
+      { id: 'lm_kuju',       name: '九重山',           lat: 33.0821, lon: 131.2409, alt: 1791 },
+      { id: 'lm_sobo',       name: '祖母山',           lat: 32.8281, lon: 131.3470, alt: 1756 },
+      { id: 'lm_yufu',       name: '由布岳',           lat: 33.2833, lon: 131.3972, alt: 1583 },
+      { id: 'lm_tsurumi',    name: '鶴見岳',           lat: 33.2889, lon: 131.4306, alt: 1375 },
+      { id: 'lm_beppu_tw',   name: '別府タワー',       lat: 33.2797, lon: 131.5069, alt: 100 },
+      { id: 'lm_takasaki',   name: '高崎山',           lat: 33.2611, lon: 131.5306, alt: 628 },
+      { id: 'lm_katamuki',   name: '傾山',             lat: 32.8472, lon: 131.4389, alt: 1605 },
+      { id: 'lm_futago_oi',  name: '両子山',           lat: 33.5694, lon: 131.5750, alt: 720 },
+      { id: 'lm_saganoseki', name: '関崎灯台',         lat: 33.2556, lon: 131.8833, alt: 80 },
+      { id: 'lm_kuju_naka',  name: '中岳',             lat: 33.0861, lon: 131.2492, alt: 1791 }
     ]},
     { code: 'miyazaki', name: '宮崎', lat: 31.9077, lon: 131.4202, landmarks: [
-      { id: 'lm_takachiho', name: '高千穂峰', lat: 31.8861, lon: 130.9192, alt: 1574 }
+      { id: 'lm_takachiho',  name: '高千穂峰',         lat: 31.8861, lon: 130.9192, alt: 1574 },
+      { id: 'lm_sobo_mi',    name: '祖母山',           lat: 32.8281, lon: 131.3470, alt: 1756 },
+      { id: 'lm_okue',       name: '大崩山',           lat: 32.7556, lon: 131.4361, alt: 1643 },
+      { id: 'lm_karakuni',   name: '韓国岳',           lat: 31.9333, lon: 130.8611, alt: 1700 },
+      { id: 'lm_wanitsuka',  name: '鰐塚山',           lat: 31.8167, lon: 131.3333, alt: 1118 },
+      { id: 'lm_horikiri',   name: '堀切峠展望',       lat: 31.7472, lon: 131.4333, alt: 110 },
+      { id: 'lm_miyazaki_k', name: '平和台タワー',     lat: 31.9647, lon: 131.4167, alt: 37 },
+      { id: 'lm_ebino',      name: 'えびの高原',       lat: 31.9361, lon: 130.8472, alt: 1200 },
+      { id: 'lm_ichifusa_m', name: '市房山',           lat: 32.3222, lon: 131.1361, alt: 1722 },
+      { id: 'lm_saito',      name: '西都原展望',       lat: 32.1194, lon: 131.3750, alt: 95 }
     ]},
     { code: 'kagoshima', name: '鹿児島', lat: 31.5601, lon: 130.5581, landmarks: [
-      { id: 'lm_sakurajima', name: '桜島',     lat: 31.5819, lon: 130.6572, alt: 1117 },
-      { id: 'lm_kaimon',     name: '開聞岳',   lat: 31.1803, lon: 130.5275, alt: 924 },
-      { id: 'lm_miyanoura',  name: '宮之浦岳', lat: 30.3633, lon: 130.5044, alt: 1936 }
+      { id: 'lm_sakurajima', name: '桜島',             lat: 31.5819, lon: 130.6572, alt: 1117 },
+      { id: 'lm_kaimon',     name: '開聞岳',           lat: 31.1803, lon: 130.5275, alt: 924 },
+      { id: 'lm_miyanoura',  name: '宮之浦岳',         lat: 30.3633, lon: 130.5044, alt: 1936 },
+      { id: 'lm_shiroyama_k',name: '城山展望台',       lat: 31.5972, lon: 130.5528, alt: 107 },
+      { id: 'lm_karakuni_k', name: '韓国岳',           lat: 31.9333, lon: 130.8611, alt: 1700 },
+      { id: 'lm_takakuma',   name: '御岳',             lat: 31.5000, lon: 130.8083, alt: 1182 },
+      { id: 'lm_nomadake',   name: '野間岳',           lat: 31.4111, lon: 130.1806, alt: 591 },
+      { id: 'lm_kawanabe',   name: '金峰山',           lat: 31.4528, lon: 130.3472, alt: 636 },
+      { id: 'lm_dolphin',    name: 'ドルフィンポート展望', lat: 31.5933, lon: 130.5625, alt: 55 },
+      { id: 'lm_nagashima_k',name: '蔵之元展望',       lat: 32.1639, lon: 130.2250, alt: 85 }
     ]},
     { code: 'okinawa', name: '沖縄', lat: 26.2124, lon: 127.6809, landmarks: [
-      { id: 'lm_omoto', name: '於茂登岳', lat: 24.4139, lon: 124.1781, alt: 526 }
+      { id: 'lm_omoto',      name: '於茂登岳',         lat: 24.4139, lon: 124.1781, alt: 526 },
+      { id: 'lm_yonaha',     name: '与那覇岳',         lat: 26.7167, lon: 128.2167, alt: 503 },
+      { id: 'lm_naha_tw',    name: 'カフーナ旭橋展望', lat: 26.2119, lon: 127.6742, alt: 100 },
+      { id: 'lm_shuri',      name: '首里城西のアザナ', lat: 26.2172, lon: 127.7194, alt: 130 },
+      { id: 'lm_chinen',     name: '知念岬公園',       lat: 26.1569, lon: 127.8264, alt: 55 },
+      { id: 'lm_katsuren',   name: '勝連城跡',         lat: 26.3306, lon: 127.8778, alt: 98 },
+      { id: 'lm_gusuku',     name: '今帰仁城跡',       lat: 26.6917, lon: 127.9306, alt: 105 },
+      { id: 'lm_zamami',     name: '高月山展望台',     lat: 26.2222, lon: 127.3028, alt: 161 },
+      { id: 'lm_ishigaki_b', name: 'バンナ岳展望台',   lat: 24.3722, lon: 124.1583, alt: 230 },
+      { id: 'lm_iriomote_k', name: '古見岳',           lat: 24.3250, lon: 123.8167, alt: 469 }
     ]}
   ];
 
@@ -449,13 +844,6 @@
     var x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
     return norm360(toDeg(Math.atan2(y, x)));
   }
-  function offsetLatLon(lat, lon, dM, brg) {
-    var R = 6371000, b = toRad(brg), d = dM / R;
-    var lat1 = toRad(lat), lon1 = toRad(lon);
-    var lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
-    var lon2 = lon1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
-    return { lat: toDeg(lat2), lon: toDeg(lon2) };
-  }
 
   function getPrefecture(code) {
     for (var i = 0; i < PREFECTURES.length; i++) if (PREFECTURES[i].code === code) return PREFECTURES[i];
@@ -471,18 +859,9 @@
     return best;
   }
 
-  function buildPrefNearLandmarks(pref) {
-    return NEAR_TEMPLATES_10.map(function (t) {
-      var pt = offsetLatLon(state.lat, state.lon, t.d, t.brg);
-      return {
-        id: 'near_' + pref.code + '_' + t.suffix,
-        name: t.dir + fmtDist(t.d),
-        pref: pref.name,
-        isNearDummy: true,
-        lat: pt.lat,
-        lon: pt.lon,
-        alt: t.alt
-      };
+  function getRealLandmarksForPref(pref) {
+    return pref.landmarks.map(function (lm) {
+      return { id: lm.id, name: lm.name, pref: pref.name, lat: lm.lat, lon: lm.lon, alt: lm.alt };
     });
   }
 
@@ -498,28 +877,25 @@
     }
     prefSel.value = state.prefCode;
     var pref = getPrefecture(state.prefCode);
+    var realList = getRealLandmarksForPref(pref);
     setBadge('prefBadge', '県: ' + pref.name, 'ok');
+    setBadge('nearBadge', '県近傍: ' + realList.length + '点', 'ok');
 
     var lmSel = document.getElementById('lmSelect');
     lmSel.innerHTML = '';
-    for (var j = 0; j < pref.landmarks.length; j++) {
-      var lm = pref.landmarks[j];
+    for (var j = 0; j < realList.length; j++) {
+      var lm = realList[j];
       var op2 = document.createElement('option');
       op2.value = lm.id;
       op2.textContent = lm.name;
       lmSel.appendChild(op2);
     }
-    if (selectFirstLandmark && pref.landmarks.length > 0) {
-      state.selectedId = pref.landmarks[0].id;
+    if (selectFirstLandmark && realList.length > 0) {
+      state.selectedId = realList[0].id;
     }
     if (state.selectedId && lmSel.querySelector('option[value="' + state.selectedId + '"]')) {
       lmSel.value = state.selectedId;
     }
-  }
-
-  function syncNearBadge() {
-    if (state.gpsFollow) setBadge('nearBadge', '近傍: ON', 'ok');
-    else setBadge('nearBadge', '近傍: OFF', '');
   }
 
   function rebuildCatalog(force) {
@@ -527,18 +903,24 @@
     if (!force && state.candidates.length > 0 && moved < CATALOG_REFRESH_M) return;
 
     var pref = getPrefecture(state.prefCode);
-    var near10 = state.gpsFollow ? buildPrefNearLandmarks(pref) : [];
-    var prefLms = pref.landmarks.map(function (lm) {
-      return { id: lm.id, name: lm.name, lat: lm.lat, lon: lm.lon, alt: lm.alt, pref: pref.name };
-    });
-    var others = [];
-    for (var i = 0; i < PREFECTURES.length; i++) {
-      if (PREFECTURES[i].code === pref.code) continue;
-      var top = PREFECTURES[i].landmarks[0];
-      if (top) others.push({ id: top.id, name: top.name, lat: top.lat, lon: top.lon, alt: top.alt, pref: PREFECTURES[i].name });
+    var realLms = getRealLandmarksForPref(pref);
+    var map = {};
+    var merged = [];
+    function addAll(arr) {
+      for (var i = 0; i < arr.length; i++) {
+        var p = arr[i];
+        if (!map[p.id]) {
+          map[p.id] = true;
+          merged.push({ id: p.id, name: p.name, pref: p.pref || '', lat: p.lat, lon: p.lon, alt: p.alt });
+        }
+      }
     }
+    addAll(realLms);
+    for (var i = 0; i < PREFECTURES.length; i++) addAll(PREFECTURES[i].landmarks);
+    addAll(FAR_HIGH_PEAKS);
+
     state.catOrigin = { lat: state.lat, lon: state.lon };
-    state.candidates = near10.concat(prefLms).concat(others).concat(FAR_HIGH_PEAKS);
+    state.candidates = merged;
   }
 
   function recompute(force) {
@@ -563,7 +945,7 @@
           ? prev
           : (typeof prev === 'number' ? prev + (rawElev - prev) * 0.22 : rawElev);
         state.smoothElev[p.id] = elev;
-        return { id: p.id, name: p.name, pref: p.pref || '', isNearDummy: !!p.isNearDummy, lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
+        return { id: p.id, name: p.name, pref: p.pref || '', lat: p.lat, lon: p.lon, alt: p.alt, d: d, az: az, drop: drop, dh: dh, elev: elev, occluded: false };
       }).sort(function (a, b) { return a.d - b.d; });
 
       for (var i = 0; i < list.length; i++) {
@@ -576,7 +958,6 @@
       }
       state.computed = list;
       updatePeak();
-      syncNearBadge();
       state.lastArMs = 0; state.lastRadarMs = 0;
     } catch (e) { log('recompute ERR: ' + (e && e.message ? e.message : e)); }
   }
@@ -661,9 +1042,8 @@
     var insp = document.getElementById('inspector'), sel = findById(state.selectedId);
     if (sel) {
       insp.classList.add('show');
-      var tag = sel.isNearDummy ? ' [近傍目安]' : '';
       document.getElementById('inspTxt').textContent =
-        sel.name + tag + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
+        sel.name + ' | ' + fmtDist(sel.d) + ' | Az' + Math.round(sel.az) + '° | ' + sel.alt + 'm | θ=' + sel.elev.toFixed(2) + '° | ' + (sel.occluded ? '遮蔽' : '可視');
       document.getElementById('btnRef').textContent = state.refId === sel.id ? '基準解除' : '補正基準';
     } else insp.classList.remove('show');
   }
@@ -689,11 +1069,11 @@
       var x = a.w / 2 + (d / FOV_HALF) * (a.w / 2);
       var y = hy - Math.max(-5, Math.min(8, c.elev)) / 8 * (a.h * 0.42);
       var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id;
-      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : c.isNearDummy ? '#94a3b8' : '#38bdf8';
+      arX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
       arX.beginPath(); arX.arc(x, y, isPeak ? 6 : 4, 0, Math.PI * 2); arX.fill();
       if (isSel) { arX.strokeStyle = '#fff'; arX.lineWidth = 2; arX.beginPath(); arX.arc(x, y, 10, 0, Math.PI * 2); arX.stroke(); }
       arX.font = '10px sans-serif'; arX.textAlign = 'center';
-      arX.fillText(c.isNearDummy ? c.name : (c.name + ' ' + fmtDist(c.d)), x, y - 8);
+      arX.fillText(c.name + ' ' + fmtDist(c.d), x, y - 8);
       arHits.push({ id: c.id, x: x, y: y, r: 22 });
     }
     arX.restore();
@@ -722,7 +1102,7 @@
       var ang = -Math.PI / 2 + toRad(diffDeg(h, c.az));
       var x = cx + Math.cos(ang) * rn * maxR, y = cy + Math.sin(ang) * rn * maxR;
       var isPeak = state.fovPeak && state.fovPeak.id === c.id, isSel = state.selectedId === c.id, isRef = state.refId === c.id;
-      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : c.isNearDummy ? '#94a3b8' : '#38bdf8';
+      rdX.fillStyle = c.occluded ? '#64748b' : isPeak ? '#fbbf24' : '#38bdf8';
       rdX.beginPath(); rdX.arc(x, y, isPeak ? 6 : 4.2, 0, Math.PI * 2); rdX.fill();
       if (isSel) { rdX.strokeStyle = '#fff'; rdX.lineWidth = 2; rdX.beginPath(); rdX.arc(x, y, 10, 0, Math.PI * 2); rdX.stroke(); }
       if (isRef) { rdX.strokeStyle = '#34d399'; rdX.lineWidth = 1.5; rdX.beginPath(); rdX.arc(x, y, 13, 0, Math.PI * 2); rdX.stroke(); }
@@ -805,7 +1185,6 @@
       if (!navigator.geolocation) { log('geolocation 非対応'); return; }
       RadarFinal.stopGps();
       state.gpsFollow = true;
-      syncNearBadge();
       setBadge('modeBadge', 'GPS追従', 'ok');
       setBadge('gpsBadge', 'GPS: 要求中', 'warn');
       recompute(true);
@@ -821,7 +1200,7 @@
           populateSelectors(true);
         }
         setBadge('gpsBadge', 'GPS: OK', 'ok');
-        log('GPS追従 #' + state.gpsCount + '（最寄り: ' + nearPref.name + '・近傍10点）');
+        log('GPS追従 #' + state.gpsCount + '（最寄り: ' + nearPref.name + '）');
         recompute(true);
       };
       var onErr = function (err) { clearTimeout(state.gpsTimer); setBadge('gpsBadge', 'GPS: ERR' + err.code, 'err'); log('GPS失敗: ' + err.message); };
@@ -834,7 +1213,6 @@
       clearTimeout(state.gpsTimer);
       setBadge('gpsBadge', 'GPS: 停止', '');
       setBadge('modeBadge', '基準固定', 'warn');
-      syncNearBadge();
       recompute(true);
       if (reason) log(reason);
     },
@@ -860,7 +1238,7 @@
   state.prefCode = initPref.code;
   populateSelectors(true);
   recompute(true); renderHudAndInspector(); renderAr(); renderRadar();
-  log('起動完了（近傍ダミーは方位＋距離表記）');
+  log('起動完了（47都道府県 各県10点の実在ランドマーク）');
 
   function loop(t) {
     try {
