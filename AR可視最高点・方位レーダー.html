@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>AR超望遠レーダー（高標高遠望＋県別10近傍版）</title>
+<title>AR超望遠レーダー（ヨー角強フィルタ版）</title>
 <style>
   :root {
     --bg: #071019;
@@ -145,6 +145,11 @@
   <div class="view" style="border-bottom:none;">
     <canvas id="radarCanvas"></canvas>
     <div class="radar-ui">
+      <div class="grp" id="yawFilterGrp">
+        <button type="button" class="chip" data-yf="weak" onclick="RadarFinal.setYawFilter('weak',this)">F:弱</button>
+        <button type="button" class="chip" data-yf="mid" onclick="RadarFinal.setYawFilter('mid',this)">F:中</button>
+        <button type="button" class="chip active" data-yf="strong" onclick="RadarFinal.setYawFilter('strong',this)">F:強</button>
+      </div>
       <div class="grp" id="scaleGrp">
         <button type="button" class="chip active" data-scale="sqrt" onclick="RadarFinal.setScale('sqrt',this)">√</button>
         <button type="button" class="chip" data-scale="cbrt" onclick="RadarFinal.setScale('cbrt',this)">∛</button>
@@ -189,10 +194,14 @@
   var CATALOG_REFRESH_M = 2000;
   var AR_INTERVAL_MS = 180;
   var RADAR_INTERVAL_MS = 120;
-  var YAW_DEADBAND_DEG = 0.4;
   var ELEV_DEADBAND_DEG = 0.08;
 
-  // 各県10カ所程度の近傍テンプレート（GPSオン時のみ表示）
+  var YAW_FILTER_PRESETS = {
+    weak:   { deadband: 0.4, tauSec: 0.12, maxStepDeg: 60 },
+    mid:    { deadband: 1.0, tauSec: 0.25, maxStepDeg: 30 },
+    strong: { deadband: 1.8, tauSec: 0.45, maxStepDeg: 18 }
+  };
+
   var NEAR_TEMPLATES_10 = [
     { suffix: 'n',   label: '北側高架',     d: 450,  brg: 0,   alt: 42 },
     { suffix: 'ne',  label: '北東ビル',     d: 750,  brg: 45,  alt: 64 },
@@ -206,7 +215,6 @@
     { suffix: 'wsw', label: '西南西丘陵',   d: 5200, brg: 248, alt: 88 }
   ];
 
-  // 遠くのランドマーク：標高の高い山岳群（常時カタログへ統合）
   var FAR_HIGH_PEAKS = [
     { id: 'far_fuji',       name: '富士山',     lat: 35.3629, lon: 138.7309, alt: 3776 },
     { id: 'far_kita',       name: '北岳',       lat: 35.6746, lon: 138.2388, alt: 3193 },
@@ -396,7 +404,8 @@
     lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon, acc: 25, obsH: 14,
     catOrigin: { lat: DEFAULT_ORIGIN.lat, lon: DEFAULT_ORIGIN.lon },
     prefCode: 'aichi',
-    rawYaw: 45, smoothYaw: 45, yawOffset: 0, src: 'manual',
+    yawFilter: 'strong',
+    rawYaw: 45, smoothYaw: 45, lastOriMs: 0, yawOffset: 0, src: 'manual',
     maxRange: 350000, scale: 'sqrt', curvatureOn: true,
     gpsFollow: false, gpsCount: 0, watchId: null, gpsTimer: null,
     oriBound: false, oriCount: 0, camStream: null,
@@ -594,11 +603,24 @@
     var raw = null, mode = 'matrix';
     if (wk !== null) { raw = wk; mode = 'compass'; }
     else if (e.alpha != null) { raw = headingFromMatrix(e.alpha, e.beta, e.gamma); mode = isAbs ? 'abs-matrix' : 'matrix'; }
-    if (raw !== null) {
-      state.src = mode; state.rawYaw = raw;
-      var d = diffDeg(state.smoothYaw, raw);
-      if (Math.abs(d) >= YAW_DEADBAND_DEG) { state.smoothYaw = norm360(state.smoothYaw + d * 0.16); updatePeak(); }
-    }
+    if (raw === null) return;
+
+    var t = nowMs();
+    var dtSec = state.lastOriMs ? Math.min(0.5, Math.max(0.01, (t - state.lastOriMs) / 1000)) : 0.05;
+    state.lastOriMs = t;
+
+    var cfg = YAW_FILTER_PRESETS[state.yawFilter] || YAW_FILTER_PRESETS.strong;
+    state.src = mode;
+    state.rawYaw = raw;
+
+    var err = diffDeg(state.smoothYaw, raw);
+    if (Math.abs(err) < cfg.deadband) return;
+
+    // 磁気スパイク・急変をクランプしてから時間定数EMAで平滑化
+    var clampedErr = Math.max(-cfg.maxStepDeg, Math.min(cfg.maxStepDeg, err));
+    var alpha = 1 - Math.exp(-dtSec / cfg.tauSec);
+    state.smoothYaw = norm360(state.smoothYaw + clampedErr * alpha);
+    updatePeak();
   }
 
   function bindOrientation() {
@@ -730,6 +752,14 @@
   bindHit(arC, arHits); bindHit(rdC, rdHits);
 
   window.RadarFinal = {
+    setYawFilter: function (mode, btn) {
+      if (!YAW_FILTER_PRESETS[mode]) return;
+      state.yawFilter = mode;
+      document.querySelectorAll('#yawFilterGrp .chip').forEach(function (x) { x.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      var cfg = YAW_FILTER_PRESETS[mode];
+      log('ヨーフィルタ: ' + mode + ' (DB ' + cfg.deadband + '°, τ ' + cfg.tauSec + 's)');
+    },
     selectPrefecture: function (code) {
       state.prefCode = code;
       populateSelectors(true);
@@ -760,7 +790,7 @@
         .then(function (s) { state.camStream = s; vid.srcObject = s; vid.style.display = 'block'; log('背面カメラ起動'); })
         .catch(function (e) { log('カメラ不可: ' + (e && e.message ? e.message : e)); });
     },
-    requestOri: function () {
+        requestOri: function () {
       var DOE = window.DeviceOrientationEvent;
       if (!DOE) { log('DeviceOrientationEvent 非対応'); return; }
       if (typeof DOE.requestPermission === 'function') {
@@ -828,7 +858,7 @@
   state.prefCode = initPref.code;
   populateSelectors(true);
   recompute(true); renderHudAndInspector(); renderAr(); renderRadar();
-  log('起動完了（高標高 ' + FAR_HIGH_PEAKS.length + '座＋県別10近傍対応）');
+  log('起動完了（ヨーフィルタ: 強 / DB 1.8°, τ 0.45s）');
 
   function loop(t) {
     try {
@@ -842,3 +872,4 @@
 </script>
 </body>
 </html>
+ 
